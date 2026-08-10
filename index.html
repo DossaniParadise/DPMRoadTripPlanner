@@ -3,855 +3,2321 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
-<title>Store Visit Schedule</title>
+<title>DPM Roadtrip — Store Visit Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <style>
+/* ==========================================================================
+   DPM ROADTRIP — dispatch board
+   Dark navy chrome wrapping a light paper working surface. The signature is
+   the route spine: a transit-line diagram down each day, station dots for
+   stops, drive times living in the gaps between them.
+   ========================================================================== */
 :root{
-  --bg:#0f1720; --panel:#16212e; --panel2:#1c2a3a; --line:#28384a;
-  --ink:#e8eef5; --muted:#8fa3b8;
-  --home:#1f9d55; --hotel:#e5b53a;
-  --a1:#d64545; --a1-soft:#3a1a1c;
-  --a2:#e88fb0; --a2-soft:#3a2027;
-  --b1:#3b6fd4; --b1-soft:#16233f;
-  --b2:#7fc0e8; --b2-soft:#16303f;
-  --focus:#7cc4ff; --warn:#f0a860;
+  /* chrome */
+  --ink:#0e1626;
+  --ink-2:#18243a;
+  --ink-3:#243349;
+  --ink-line:#2c3c56;
+  --ink-text:#e6ecf5;
+  --ink-muted:#8b9cb5;
+
+  /* paper */
+  --paper:#eef1f6;
+  --card:#ffffff;
+  --card-2:#f7f9fc;
+  --line:#d9e0ea;
+  --line-soft:#e8edf4;
+  --text:#111c2e;
+  --muted:#5c6a7e;
+  --muted-2:#8593a6;
+
+  /* route lines — one per group, transit-map distinct */
+  --g1:#0b6bcb; --g1-wash:#e7f1fc;
+  --g2:#b4325f; --g2-wash:#fceaf1;
+  --g3:#0f7a5a; --g3-wash:#e5f4ef;
+
+  /* anchors + states */
+  --home:#4c3fb5; --home-wash:#eeecfb;
+  --hotel:#b3770a; --hotel-wash:#fdf2dd;
+  --lunch:#6b7280; --lunch-wash:#f1f3f6;
+  --ok:#127a4a;
+  --warn:#b45309; --warn-wash:#fdf1e0;
+  --bad:#b3261e; --bad-wash:#fdeceb;
+  --focus:#3d94f6;
+
+  --r:10px; --r-sm:7px; --r-lg:14px;
+  --shadow:0 1px 2px rgba(14,22,38,.06), 0 6px 18px rgba(14,22,38,.05);
+  --shadow-lg:0 12px 40px rgba(14,22,38,.18);
+  --rail-w:340px;
 }
+
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
-body{background:var(--bg);color:var(--ink);font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
-.wrap{max-width:1400px;margin:0 auto;padding:16px}
-header.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px;padding:8px 4px 14px;border-bottom:1px solid var(--line)}
-header.top h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.01em}
-header.top .sub{color:var(--muted);font-size:13px}
-.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
-.toolbar label{font-size:12px;color:var(--muted);margin-right:4px}
-select,.btn{background:var(--panel2);color:var(--ink);border:1px solid var(--line);padding:8px 12px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
-select:focus-visible,.btn:focus-visible{outline:2px solid var(--focus)}
-.btn:hover{background:var(--panel)}
-.btn.ghost{background:transparent;color:var(--muted)}
-.btn.ghost:hover{color:var(--ink)}
-.spacer{flex:1 1 auto}
-.sharedHotelWrap{display:inline-flex;align-items:center;gap:6px}
-.sharedHotelWrap input{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;font-family:inherit;min-width:230px}
-.sharedHotelWrap input:focus-visible{outline:2px solid var(--focus)}
-.saveState{font-size:11px;color:var(--muted)}
-.hint{font-size:12px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:6px 0 14px;line-height:1.5}
-.maprow{margin:14px 0}
-#map{height:460px;border-radius:12px;border:1px solid var(--line);z-index:0}
-@media(max-width:960px){#map{height:340px}}
-.legend{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 4px;font-size:12px;color:var(--muted)}
-.legend span{display:inline-flex;align-items:center;gap:6px}
-.swatch{width:14px;height:14px;border-radius:3px;display:inline-block;border:1px solid rgba(255,255,255,.15)}
-.status{font-size:12px;color:var(--muted);margin:6px 2px 0}
-.dayblock{margin:6px 0 20px}
-.dayblock-title{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:4px 2px;border-bottom:1px solid var(--line);margin-bottom:12px}
-/* Schedule columns. Default: two side-by-side columns. */
-.daygrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+body{
+  background:var(--paper); color:var(--text);
+  font-family:"Public Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  font-size:14px; line-height:1.5; -webkit-text-size-adjust:100%;
+  overflow-wrap:break-word;
+}
+button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+h1,h2,h3,h4{margin:0}
 
-/* PORTRAIT on narrow screens: stack for readability (one column). */
-@media (max-width:860px) and (orientation:portrait){
-  .daygrid{grid-template-columns:1fr}
+/* --- signage voice: condensed, tracked, uppercase --- */
+.sig{font-family:"Barlow Condensed",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;font-weight:600;line-height:1.1}
+.mono{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums}
+
+/* ==========================================================================
+   TOP RAIL
+   ========================================================================== */
+.rail{
+  background:var(--ink); color:var(--ink-text);
+  border-bottom:1px solid var(--ink-line);
+  position:sticky; top:0; z-index:900;
+}
+.rail-in{display:flex;align-items:center;gap:16px;padding:10px 18px;flex-wrap:wrap}
+.brand{display:flex;align-items:baseline;gap:10px;min-width:0}
+.brand .mark{
+  font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:22px;
+  letter-spacing:.13em;text-transform:uppercase;white-space:nowrap;
+}
+.brand .mark em{font-style:normal;color:var(--ink-muted)}
+.brand .tag{font-size:11px;color:var(--ink-muted);letter-spacing:.04em;white-space:nowrap}
+.rail-sp{flex:1 1 auto}
+.rail-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+.conn{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink-muted);
+  background:var(--ink-2);border:1px solid var(--ink-line);border-radius:999px;padding:4px 11px;white-space:nowrap}
+.conn .dot{width:7px;height:7px;border-radius:50%;background:var(--ink-muted);flex:0 0 auto}
+.conn.is-live .dot{background:#31c07a;box-shadow:0 0 0 3px rgba(49,192,122,.18)}
+.conn.is-live{color:#a8e6c6}
+.conn.is-down .dot{background:#ef6a63}
+.conn.is-down{color:#ffb3ad}
+.conn.is-busy .dot{background:#e5b53a;animation:pulse 1.1s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+
+/* buttons */
+.btn{
+  background:var(--card); color:var(--text); border:1px solid var(--line);
+  border-radius:var(--r-sm); padding:7px 12px; font-size:13px; font-weight:600;
+  cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; gap:6px;
+  transition:background .13s ease, border-color .13s ease, color .13s ease;
+}
+.btn:hover{background:var(--card-2);border-color:#c3cddc}
+.btn:active{transform:translateY(.5px)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn.dark{background:var(--ink-2);color:var(--ink-text);border-color:var(--ink-line)}
+.btn.dark:hover{background:var(--ink-3);border-color:#3a4d6b}
+.btn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn.primary:hover{background:var(--ink-2);border-color:var(--ink-2)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--muted);padding:6px 8px}
+.btn.ghost:hover{background:var(--line-soft);color:var(--text)}
+.btn.sm{padding:4px 9px;font-size:12px;border-radius:6px}
+.btn.danger:hover{background:var(--bad-wash);border-color:#eab8b4;color:var(--bad)}
+
+/* ==========================================================================
+   SHELL
+   ========================================================================== */
+.shell{display:grid;grid-template-columns:var(--rail-w) minmax(0,1fr);gap:0;align-items:start}
+.side{
+  background:var(--card); border-right:1px solid var(--line);
+  position:sticky; top:53px; height:calc(100vh - 53px);
+  display:flex; flex-direction:column; min-width:0;
+}
+.main{padding:18px 20px 96px;min-width:0}
+
+/* ==========================================================================
+   STORE LIBRARY (side rail)
+   ========================================================================== */
+.side-head{padding:14px 16px 10px;border-bottom:1px solid var(--line-soft)}
+.side-head h2{font-size:13px;color:var(--text)}
+.side-head .sub{font-size:11.5px;color:var(--muted-2);margin-top:3px}
+.filters{padding:12px 16px;border-bottom:1px solid var(--line-soft);display:grid;gap:9px}
+.field{display:grid;gap:4px;min-width:0}
+.field > label{font-size:10.5px;color:var(--muted-2);font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+.inp{
+  width:100%; background:var(--card); border:1px solid var(--line); border-radius:var(--r-sm);
+  padding:7px 10px; font-size:13px; min-width:0;
+}
+.inp::placeholder{color:#a9b5c5}
+select.inp{appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><path d='M2 4l4 4 4-4' fill='none' stroke='%235c6a7e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  background-repeat:no-repeat;background-position:right 9px center;padding-right:28px;cursor:pointer}
+.lib-bulk{display:flex;gap:6px;align-items:center;padding:9px 16px;border-bottom:1px solid var(--line-soft);flex-wrap:wrap;background:var(--card-2)}
+.lib-count{font-size:11.5px;color:var(--muted);margin-right:auto}
+.lib-count b{color:var(--text);font-variant-numeric:tabular-nums}
+
+.lib-list{flex:1 1 auto;overflow-y:auto;padding:8px 10px 20px;overscroll-behavior:contain}
+.lib-item{
+  display:flex;gap:9px;align-items:flex-start;padding:8px 9px;border-radius:var(--r-sm);
+  border:1px solid transparent;cursor:pointer;position:relative;
+}
+.lib-item:hover{background:var(--card-2);border-color:var(--line-soft)}
+.lib-item.is-placed{opacity:.5}
+.lib-item.is-placed:hover{opacity:.8}
+.lib-item input[type=checkbox]{margin-top:2px;accent-color:var(--ink);width:15px;height:15px;flex:0 0 auto;cursor:pointer}
+.lib-body{min-width:0;flex:1 1 auto}
+.lib-name{font-size:12.5px;font-weight:600;line-height:1.35}
+.lib-meta{font-size:11px;color:var(--muted-2);margin-top:2px;line-height:1.4}
+.lib-badges{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap}
+.chip{
+  font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  padding:1.5px 6px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--card-2);white-space:nowrap
+}
+.chip.g1{color:var(--g1);border-color:#b6d5f3;background:var(--g1-wash)}
+.chip.g2{color:var(--g2);border-color:#f0bfd0;background:var(--g2-wash)}
+.chip.g3{color:var(--g3);border-color:#b3ddcd;background:var(--g3-wash)}
+.chip.warn{color:var(--warn);border-color:#eccb9a;background:var(--warn-wash)}
+.lib-empty{padding:26px 16px;text-align:center;color:var(--muted-2);font-size:12.5px;line-height:1.6}
+
+/* ==========================================================================
+   SETUP BAR
+   ========================================================================== */
+.setup{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);
+  padding:12px 14px;margin-bottom:16px;box-shadow:var(--shadow);
+  display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;
+}
+.setup .field{min-width:112px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;background:var(--card-2)}
+.seg button{
+  border:0;background:transparent;padding:7px 13px;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted);
+  border-right:1px solid var(--line);transition:background .12s,color .12s
+}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.seg button:hover:not([aria-pressed=true]){background:var(--line-soft);color:var(--text)}
+.setup-sp{flex:1 1 auto}
+.setup-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* ==========================================================================
+   MAP
+   ========================================================================== */
+.mapwrap{border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;margin-bottom:16px;background:var(--card);box-shadow:var(--shadow)}
+.map-head{display:flex;align-items:center;gap:10px;padding:9px 13px;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+.map-head h3{font-size:12px;color:var(--muted)}
+.map-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-left:auto}
+.map-legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.swatch{width:16px;height:3px;border-radius:2px;display:inline-block}
+.swatch.dot{width:9px;height:9px;border-radius:50%}
+#map{height:420px;z-index:0;background:#dde3ec}
+.mapwrap.collapsed #map,.mapwrap.collapsed .map-legend{display:none}
+@media(max-width:900px){#map{height:300px}}
+
+/* ==========================================================================
+   GROUPS
+   ========================================================================== */
+.groups{display:grid;gap:16px;align-items:start}
+.groups[data-n="1"]{grid-template-columns:minmax(0,1fr)}
+.groups[data-n="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.groups[data-n="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:1400px){.groups[data-n="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1100px){.groups[data-n="2"],.groups[data-n="3"]{grid-template-columns:minmax(0,1fr)}}
+
+.grp{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);
+  box-shadow:var(--shadow);overflow:hidden;min-width:0;
+  --c:var(--g1); --c-wash:var(--g1-wash);
+}
+.grp[data-c="2"]{--c:var(--g2);--c-wash:var(--g2-wash)}
+.grp[data-c="3"]{--c:var(--g3);--c-wash:var(--g3-wash)}
+
+.grp-head{padding:0;border-bottom:1px solid var(--line-soft);position:relative}
+.grp-head::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
+.grp-title{display:flex;align-items:center;gap:9px;padding:11px 13px 9px 16px;flex-wrap:wrap}
+.grp-name{
+  font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--text);background:transparent;border:1px solid transparent;
+  border-radius:5px;padding:2px 5px;margin:-2px -5px;min-width:60px;max-width:100%;
+}
+.grp-name:hover{background:var(--card-2);border-color:var(--line-soft)}
+.grp-name:focus{background:var(--card-2);border-color:var(--line);outline:none}
+.grp-stat{font-size:11px;color:var(--muted);display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.grp-stat b{color:var(--text);font-variant-numeric:tabular-nums;font-weight:600}
+.grp-head-sp{flex:1 1 auto}
+
+.anchor-bar{display:flex;align-items:center;gap:8px;padding:8px 13px 8px 16px;background:var(--card-2);border-top:1px solid var(--line-soft);flex-wrap:wrap}
+.anchor-bar .pin{width:9px;height:9px;border-radius:50%;flex:0 0 auto;background:var(--home);box-shadow:0 0 0 3px var(--home-wash)}
+.anchor-bar label{font-size:10.5px;color:var(--muted-2);font-weight:700;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.anchor-bar .inp{flex:1 1 170px;font-size:12px;padding:5px 8px;background:var(--card)}
+.geo-state{font-size:10.5px;white-space:nowrap;color:var(--muted-2)}
+.geo-state.ok{color:var(--ok)}
+.geo-state.bad{color:var(--bad)}
+.geo-state.busy{color:var(--warn)}
+
+/* --- DAY --- */
+.day{border-top:1px solid var(--line-soft)}
+.day-head{
+  display:flex;align-items:center;gap:9px;padding:9px 13px 8px 16px;flex-wrap:wrap;
+  background:linear-gradient(to right,var(--c-wash),transparent 70%);
+}
+.day-no{
+  font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:12px;letter-spacing:.11em;
+  text-transform:uppercase;color:var(--c);
+}
+.day-sub{font-size:11px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.day-sub .sep{color:var(--line)}
+.day-head-sp{flex:1 1 auto}
+.day-start{width:82px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 7px;font-size:12px;font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
+.day-warn{font-size:10.5px;color:var(--warn);background:var(--warn-wash);border:1px solid #eccb9a;border-radius:999px;padding:1px 8px;font-weight:600;white-space:nowrap}
+
+/* --- THE SPINE: signature element --- */
+.spine{position:relative;padding:2px 13px 10px 16px}
+.spine::before{
+  content:"";position:absolute;left:26px;top:0;bottom:0;width:2px;
+  background:linear-gradient(to bottom,var(--c) 0 100%);opacity:.28;border-radius:2px;
+}
+.stop{
+  position:relative;display:flex;gap:11px;align-items:flex-start;
+  padding:7px 8px 7px 0;border-radius:var(--r-sm);
+}
+.stop.is-anchor{padding-top:9px;padding-bottom:9px}
+.node{
+  position:relative;z-index:2;flex:0 0 auto;width:21px;height:21px;margin-left:0;
+  display:flex;align-items:center;justify-content:center;border-radius:50%;
+  background:var(--card);border:2.5px solid var(--c);
+  font-family:"IBM Plex Mono",monospace;font-size:9.5px;font-weight:600;color:var(--c);
+  font-variant-numeric:tabular-nums;
+}
+.stop.is-home .node{border-color:var(--home);color:var(--home);background:var(--home-wash)}
+.stop.is-hotel .node{border-color:var(--hotel);color:var(--hotel);background:var(--hotel-wash)}
+.stop.is-lunch .node{border-color:var(--lunch);color:var(--lunch);background:var(--lunch-wash);font-size:11px}
+.stop-body{flex:1 1 auto;min-width:0}
+.stop-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.stop-name{font-size:13px;font-weight:600;line-height:1.35;min-width:0}
+.stop-addr{font-size:11px;color:var(--muted-2);line-height:1.45;margin-top:1px}
+.stop-addr a{color:var(--muted);text-decoration:none;border-bottom:1px dotted var(--line)}
+.stop-addr a:hover{color:var(--g1);border-bottom-color:currentColor}
+.stop-when{display:flex;align-items:center;gap:6px;flex:0 0 auto;margin-left:auto}
+.t-in{
+  width:78px;background:var(--card-2);border:1px solid var(--line);border-radius:6px;padding:4px 6px;
+  font-family:"IBM Plex Mono",monospace;font-size:12px;font-variant-numeric:tabular-nums;text-align:center;
+}
+.t-in.is-pinned{border-color:var(--focus);background:#eaf3fe;font-weight:600;color:#0b4a8f}
+.t-out{font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--muted-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.stop.is-conflict{background:var(--bad-wash);box-shadow:inset 3px 0 0 var(--bad)}
+.stop-tools{display:flex;gap:2px;align-items:center;opacity:0;transition:opacity .12s}
+.stop:hover .stop-tools,.stop:focus-within .stop-tools{opacity:1}
+@media(hover:none){.stop-tools{opacity:1}}
+.grab{cursor:grab;color:#b5c0cf;padding:2px 3px;font-size:13px;user-select:none;touch-action:none;line-height:1;border-radius:4px}
+.grab:hover{color:var(--muted);background:var(--line-soft)}
+.grab:active{cursor:grabbing}
+.x-btn{border:0;background:transparent;color:#b5c0cf;cursor:pointer;font-size:14px;line-height:1;padding:2px 4px;border-radius:4px}
+.x-btn:hover{color:var(--bad);background:var(--bad-wash)}
+
+/* drive gap — lives in the space between station dots */
+.gap{position:relative;display:flex;align-items:center;gap:8px;padding:1px 0 1px 32px;min-height:19px}
+.gap-t{
+  font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--muted-2);
+  font-variant-numeric:tabular-nums;letter-spacing:.01em;white-space:nowrap;
+}
+.gap-t.est{color:#a3aebd;font-style:italic}
+.gap-t.long{color:var(--warn);font-weight:600}
+.gap-rule{flex:1 1 auto;height:1px;background:var(--line-soft);min-width:8px}
+
+/* sortable feedback */
+.sortable-ghost{opacity:.35}
+.sortable-ghost .stop-body{visibility:hidden}
+.sortable-chosen{background:var(--card-2)}
+.sortable-drag{box-shadow:var(--shadow-lg);background:var(--card);border-radius:var(--r-sm)}
+.spine.drop-hot{background:var(--c-wash);border-radius:var(--r-sm)}
+.day-empty{padding:14px 16px 16px 32px;font-size:12px;color:var(--muted-2);font-style:italic}
+
+.day-foot{display:flex;gap:7px;align-items:center;padding:0 13px 11px 32px;flex-wrap:wrap}
+.grp-foot{display:flex;gap:7px;align-items:center;padding:11px 13px;border-top:1px solid var(--line-soft);background:var(--card-2);flex-wrap:wrap}
+
+/* ==========================================================================
+   STAGING POOL
+   ========================================================================== */
+.pool{
+  background:var(--card);border:1px dashed #c2cddb;border-radius:var(--r-lg);
+  padding:12px 14px;margin-bottom:16px;
+}
+.pool.has-items{border-style:solid;border-color:var(--line);box-shadow:var(--shadow)}
+.pool-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.pool-head h3{font-size:12px;color:var(--muted)}
+.pool-head .n{font-size:11px;color:var(--muted-2)}
+.pool-sp{flex:1 1 auto}
+.pool-list{display:flex;flex-wrap:wrap;gap:6px;min-height:30px;align-content:flex-start}
+.pool-item{
+  display:inline-flex;align-items:center;gap:6px;background:var(--card-2);border:1px solid var(--line);
+  border-radius:999px;padding:4px 5px 4px 11px;font-size:12px;max-width:100%;cursor:grab;
+}
+.pool-item:hover{border-color:#c3cddc;background:var(--card)}
+.pool-item .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px}
+.pool-empty{font-size:12px;color:var(--muted-2);font-style:italic;padding:5px 2px}
+
+/* ==========================================================================
+   MODAL / TOAST / MISC
+   ========================================================================== */
+.mask{position:fixed;inset:0;background:rgba(14,22,38,.55);display:none;align-items:center;justify-content:center;z-index:1200;padding:18px;backdrop-filter:blur(2px)}
+.mask.on{display:flex}
+.modal{background:var(--card);border-radius:var(--r-lg);box-shadow:var(--shadow-lg);max-width:520px;width:100%;max-height:88vh;overflow:auto}
+.modal-head{padding:15px 18px 12px;border-bottom:1px solid var(--line-soft);display:flex;align-items:center;gap:10px}
+.modal-head h3{font-size:15px}
+.modal-body{padding:16px 18px;display:grid;gap:12px}
+.modal-foot{padding:12px 18px;border-top:1px solid var(--line-soft);display:flex;gap:8px;justify-content:flex-end;background:var(--card-2);border-radius:0 0 var(--r-lg) var(--r-lg)}
+.modal textarea{width:100%;min-height:150px;border:1px solid var(--line);border-radius:var(--r-sm);padding:10px;font-family:"IBM Plex Mono",monospace;font-size:12px;resize:vertical}
+
+.toast{
+  position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(14px);
+  background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;font-weight:500;
+  box-shadow:var(--shadow-lg);z-index:1400;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:90vw;text-align:center;
+}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.bad{background:var(--bad)}
+
+.note{font-size:12px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-left:3px solid var(--c,var(--g1));border-radius:var(--r-sm);padding:9px 12px;margin-bottom:14px;line-height:1.55}
+
+.side-toggle{display:none}
+
+/* ==========================================================================
+   RESPONSIVE
+   ========================================================================== */
+@media(max-width:1000px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .side{
+    position:fixed;top:0;left:0;bottom:0;width:min(88vw,var(--rail-w));height:100vh;z-index:1100;
+    transform:translateX(-101%);transition:transform .22s ease;box-shadow:var(--shadow-lg);
+  }
+  body.lib-open .side{transform:translateX(0)}
+  body.lib-open::after{content:"";position:fixed;inset:0;background:rgba(14,22,38,.45);z-index:1050}
+  .side-toggle{display:inline-flex}
+  .main{padding:14px 14px 90px}
+}
+@media(max-width:640px){
+  .rail-in{padding:9px 13px;gap:10px}
+  .brand .tag{display:none}
+  .setup{padding:11px 12px;gap:12px}
+  .stop-when{margin-left:0;width:100%;padding-left:32px}
+  .stop{flex-wrap:wrap}
 }
 
-/* LANDSCAPE (incl. phones): always keep the two columns side by side.
-   If the screen is too narrow to fit both comfortably, allow the whole
-   schedule area to scroll horizontally instead of stacking, so the
-   side-by-side view is preserved for screenshots. */
-@media (orientation:landscape){
-  #schedules{overflow-x:auto;-webkit-overflow-scrolling:touch}
-  .daygrid{grid-template-columns:1fr 1fr}
+/* ==========================================================================
+   PRINT — the schedule is the deliverable
+   ========================================================================== */
+@media print{
+  @page{margin:12mm}
+  body{background:#fff}
+  .rail,.side,.setup,.pool,.mapwrap,.grp-foot,.day-foot,.stop-tools,.grab,.side-toggle,.note,.toast{display:none !important}
+  .shell{grid-template-columns:1fr}
+  .main{padding:0}
+  .groups{grid-template-columns:1fr !important;gap:0}
+  .grp{break-inside:avoid;border:0;box-shadow:none;border-top:2px solid #000;border-radius:0;margin-bottom:14pt}
+  .day{break-inside:avoid}
+  .t-in{border:0;background:transparent;width:auto;text-align:left;padding:0;font-weight:600}
+  .anchor-bar .inp{border:0;background:transparent;padding:0}
+  .geo-state{display:none}
 }
-@media (orientation:landscape) and (max-width:900px){
-  .daygrid{min-width:860px} /* force both columns to stay usable; scroll if needed */
-  .tbl{font-size:12px}
-  .tbl td,.tbl th{padding:6px 7px}
-  #map{height:260px}
+@media(prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms !important;transition-duration:.01ms !important}
 }
-/* Rotate hint shown only on small portrait screens */
-.rotate-hint{display:none}
-@media (max-width:760px) and (orientation:portrait){
-  .rotate-hint{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:12px;color:var(--muted)}
-}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:18px}
-.card h2{margin:0;padding:12px 14px;font-size:14px;font-weight:700;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}
-.hotelbar{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel2);font-size:12px}
-.hotelbar label{color:var(--muted);white-space:nowrap}
-.hotelbar input{flex:1 1 auto;min-width:0;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;font-family:inherit}
-.hotelbar input:focus-visible{outline:2px solid var(--focus)}
-.sharedTag{font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--hotel);border:1px solid var(--hotel);border-radius:20px;padding:0 6px}
-.badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px}
-.tbl{width:100%;border-collapse:collapse;font-size:13px}
-.tbl th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);font-weight:600}
-.tbl td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
-.tbl tbody tr:last-child td{border-bottom:none}
-.td-time{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
-.td-dur{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
-.timeCell{display:inline-flex;align-items:center;gap:4px}
-.timeInput{width:74px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px 6px;font-size:13px;font-variant-numeric:tabular-nums;font-family:inherit}
-.timeInput:focus-visible{outline:2px solid var(--focus)}
-.timeInput.isPinned{border-color:var(--focus);box-shadow:inset 0 0 0 1px var(--focus);font-weight:700}
-.pinclear{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:12px;line-height:1;padding:2px 3px;border-radius:4px}
-.pinclear:hover{color:var(--ink);background:var(--line)}
-.tag-pin{font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--focus);border:1px solid var(--focus);border-radius:20px;padding:0 6px;margin-left:8px}
-.stopname{display:flex;align-items:center}
-.stopnum{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;margin-right:8px;flex:0 0 auto;font-size:11px;font-weight:700;color:#0a0a0a;border:1px solid rgba(0,0,0,.35);font-variant-numeric:tabular-nums}
-.stopmeta{color:var(--muted);font-size:11px;margin-top:2px;margin-left:26px}
-.drag-handle{cursor:grab;color:var(--muted);padding:0 6px 0 2px;font-size:14px;user-select:none;touch-action:none}
-.drag-handle:active{cursor:grabbing}
-.k-home td{background:rgba(31,157,85,.14)}
-.k-hotel td{background:rgba(229,181,58,.14)}
-.k-lunch td{background:rgba(150,120,220,.16)}
-.lunch-row .stopname{color:#c9b6f2;font-weight:600}
-.lunchicon{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-right:8px;flex:0 0 auto;font-size:13px}
-.durToggle{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.durBtn{background:var(--panel2);color:var(--muted);border:none;padding:3px 7px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;font-variant-numeric:tabular-nums}
-.durBtn:hover{color:var(--ink)}
-.durBtn.on{background:var(--focus);color:#0a0a0a}
-.durBtn:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
-.k-a1 td{background:var(--a1-soft)} .k-a2 td{background:var(--a2-soft)}
-.k-b1 td{background:var(--b1-soft)} .k-b2 td{background:var(--b2-soft)}
-tr.conflict td{box-shadow:inset 3px 0 0 var(--warn)}
-.conflict-note{color:var(--warn);font-size:11px;margin-top:3px;margin-left:26px}
-.drive-row td{background:transparent;color:var(--muted);font-size:11px;font-style:italic;padding:3px 10px 3px 40px;border-bottom:1px dashed var(--line)}
-.filler-row td{background:repeating-linear-gradient(45deg,transparent,transparent 6px,rgba(255,255,255,.02) 6px,rgba(255,255,255,.02) 12px);border-bottom:1px solid var(--line)}
-.filler-row{opacity:.5}
-.daysplit td{background:linear-gradient(90deg,rgba(229,181,58,.22),transparent);font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--hotel);padding:4px 10px}
-.maplink{color:var(--focus);text-decoration:none;font-size:11px;font-weight:600}
-.maplink:hover{text-decoration:underline}
-.mapnum{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#0a0a0a;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.5);font-family:"Inter",sans-serif;font-variant-numeric:tabular-nums}
-.sortable-ghost{opacity:.4}
-.sortable-chosen{background:var(--panel2)}
-.sortable-drag{opacity:.9}
-@media(prefers-reduced-motion:no-preference){.flash{animation:fl 1s ease}}
-/* Mobile polish: larger tap targets, tighter chrome */
-@media (max-width:760px){
-  .wrap{padding:10px}
-  header.top h1{font-size:18px}
-  .toolbar{gap:8px}
-  select,.btn{padding:9px 12px}
-  .drag-handle{padding:0 10px 0 4px;font-size:16px}
-  .durBtn{padding:5px 9px}
-  .timeInput{width:80px;padding:6px 7px}
-  .sharedHotelWrap{width:100%}
-  .sharedHotelWrap input{min-width:0;flex:1 1 auto}
-}
-@keyframes fl{0%{background:rgba(124,196,255,.25)}100%{}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="top">
-    <h1>Store Visit Schedule</h1>
-    <span class="sub">Two parties &middot; two days &middot; drag to reorder &middot; live drive times</span>
-  </header>
 
-  <div class="hint">
-    Type a time at <b>any</b> stop to pin it (everything after reflows; earlier stays put). <b>Drag the ⠿ handle</b> to reorder stops or move a hotel &mdash; the Day 1/Day 2 split follows wherever each party&rsquo;s hotel sits. Set each party&rsquo;s hotel in its <b>Hotel</b> box. Changes <b>auto-save on this browser</b>; use <b>Export</b> to move them to another machine and <b>Import</b> to load them there.
-  </div>
-
-  <div class="toolbar">
-    <label for="planSelect">Plan</label>
-    <select id="planSelect" aria-label="Choose hotel plan">
-      <option value="separate">Separate hotels (approved)</option>
-      <option value="shared">Shared hotel</option>
-    </select>
-    <span id="sharedHotelWrap" class="sharedHotelWrap" style="display:none">
-      <label for="sharedHotelInput">Shared hotel</label>
-      <input id="sharedHotelInput" placeholder="One hotel for both parties" aria-label="Shared hotel address">
-    </span>
-    <label>Visit</label>
-    <span class="durToggle" role="group" aria-label="Visit duration for all stores">
-      <button class="durBtn" id="durBtn45" data-visit="45">45 min</button><button class="durBtn" id="durBtn30" data-visit="30">30 min</button>
-    </span>
-    <label for="viewSelect">View</label>
-    <select id="viewSelect" aria-label="Filter view">
-      <option value="all">All routes</option>
-      <option value="groupA">Group A only</option>
-      <option value="groupB">Group B only</option>
-      <option value="day1">Day 1 only</option>
-      <option value="day2">Day 2 only</option>
-    </select>
-    <span class="spacer"></span>
-    <span class="saveState" id="saveState">Auto-saved locally</span>
-    <button class="btn" id="btnExport">Export</button>
-    <button class="btn" id="btnImport">Import</button>
-    <input type="file" id="importFile" accept="application/json,.json" style="display:none">
-    <button class="btn ghost" id="btnReset">Reset all</button>
-  </div>
-
-  <div class="maprow">
-    <div id="map"></div>
-    <div class="legend">
-      <span><i class="swatch" style="background:var(--a1)"></i>Group A &middot; Day 1</span>
-      <span><i class="swatch" style="background:var(--a2)"></i>Group A &middot; Day 2</span>
-      <span><i class="swatch" style="background:var(--b1)"></i>Group B &middot; Day 1</span>
-      <span><i class="swatch" style="background:var(--b2)"></i>Group B &middot; Day 2</span>
-      <span><i class="swatch" style="background:var(--home)"></i>Home base</span>
-      <span><i class="swatch" style="background:var(--hotel)"></i>Hotel</span>
+<div class="rail">
+  <div class="rail-in">
+    <button class="btn dark sm side-toggle" id="btnLib" aria-label="Open store library">☰ Stores</button>
+    <div class="brand">
+      <span class="mark">DPM <em>Roadtrip</em></span>
+      <span class="tag">Store visit planner</span>
     </div>
-    <div class="status" id="routeStatus">Loading road routes from OSRM&hellip;</div>
+    <span class="rail-sp"></span>
+    <div class="rail-actions">
+      <span class="conn is-busy" id="conn"><span class="dot"></span><span id="connText">Loading FindMi…</span></span>
+      <button class="btn dark sm" id="btnRefresh" title="Re-pull stores and managers from FindMi">Refresh data</button>
+      <button class="btn dark sm" id="btnSave" title="Download this plan as a file">Save plan</button>
+      <button class="btn dark sm" id="btnOpen" title="Load a plan file">Open plan</button>
+      <button class="btn dark sm" id="btnPrint" title="Print or save the schedule as PDF">Print</button>
+      <input type="file" id="fileIn" accept="application/json,.json" hidden>
+    </div>
   </div>
-
-  <div class="rotate-hint">↻ Rotate your phone to landscape to see both groups side by side.</div>
-  <div id="schedules"></div>
 </div>
+
+<div class="shell">
+
+  <!-- ==================== STORE LIBRARY ==================== -->
+  <aside class="side" id="side">
+    <div class="side-head">
+      <h2 class="sig">Store library</h2>
+      <div class="sub" id="libSub">Pulling from FindMi…</div>
+    </div>
+
+    <div class="filters">
+      <div class="field">
+        <label for="fDirector">Director</label>
+        <select class="inp" id="fDirector"><option value="">All directors</option></select>
+      </div>
+      <div class="field">
+        <label for="fCoach">District manager</label>
+        <select class="inp" id="fCoach"><option value="">All district managers</option></select>
+      </div>
+      <div class="field">
+        <label for="fSearch">Search</label>
+        <input class="inp" id="fSearch" placeholder="Store, number, city, manager…" autocomplete="off">
+      </div>
+    </div>
+
+    <div class="lib-bulk">
+      <span class="lib-count" id="libCount"></span>
+      <button class="btn sm" id="btnAddShown">Add all shown</button>
+      <button class="btn sm ghost" id="btnClearSel">Clear</button>
+    </div>
+
+    <div class="lib-list" id="libList"></div>
+  </aside>
+
+  <!-- ==================== MAIN ==================== -->
+  <main class="main">
+
+    <div class="setup">
+      <div class="field">
+        <label>Groups</label>
+        <div class="seg" id="segGroups" role="group" aria-label="Number of groups">
+          <button data-n="1" aria-pressed="false">1</button>
+          <button data-n="2" aria-pressed="true">2</button>
+          <button data-n="3" aria-pressed="false">3</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="inVisit">Minutes per store</label>
+        <input class="inp mono" id="inVisit" type="number" min="5" max="240" step="5" style="width:88px" value="45">
+      </div>
+      <div class="field">
+        <label for="inMaxDay">Max hours per day</label>
+        <input class="inp mono" id="inMaxDay" type="number" min="4" max="18" step="0.5" style="width:88px" value="10">
+      </div>
+      <span class="setup-sp"></span>
+      <div class="setup-actions">
+        <button class="btn" id="btnSplit" title="Cluster the staged stores geographically and deal them into the groups">Auto-split into groups</button>
+        <button class="btn" id="btnPlanAll" title="Re-optimize every group's order and rebalance across its days">Re-plan all</button>
+        <button class="btn danger" id="btnReset">Start over</button>
+      </div>
+    </div>
+
+    <div class="pool" id="pool">
+      <div class="pool-head">
+        <h3 class="sig">Staged stores</h3>
+        <span class="n" id="poolN"></span>
+        <span class="pool-sp"></span>
+        <button class="btn sm" id="btnPoolSplit">Deal into groups</button>
+        <button class="btn sm ghost" id="btnPoolClear">Remove all</button>
+      </div>
+      <div class="pool-list" id="poolList"></div>
+    </div>
+
+    <div class="mapwrap" id="mapwrap">
+      <div class="map-head">
+        <h3 class="sig">Route map</h3>
+        <div class="map-legend" id="mapLegend"></div>
+        <button class="btn sm ghost" id="btnMap">Hide map</button>
+      </div>
+      <div id="map"></div>
+    </div>
+
+    <div class="groups" id="groups" data-n="2"></div>
+  </main>
+</div>
+
+<!-- ==================== MODAL ==================== -->
+<div class="mask" id="mask">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <div class="modal-head"><h3 id="mTitle">Title</h3></div>
+    <div class="modal-body" id="mBody"></div>
+    <div class="modal-foot" id="mFoot"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>/*! Sortable 1.15.3 - MIT | git://github.com/SortableJS/Sortable.git */
 !function(t,e){"object"==typeof exports&&"undefined"!=typeof module?module.exports=e():"function"==typeof define&&define.amd?define(e):(t=t||self).Sortable=e()}(this,function(){"use strict";function e(e,t){var n,o=Object.keys(e);return Object.getOwnPropertySymbols&&(n=Object.getOwnPropertySymbols(e),t&&(n=n.filter(function(t){return Object.getOwnPropertyDescriptor(e,t).enumerable})),o.push.apply(o,n)),o}function I(o){for(var t=1;t<arguments.length;t++){var i=null!=arguments[t]?arguments[t]:{};t%2?e(Object(i),!0).forEach(function(t){var e,n;e=o,t=i[n=t],n in e?Object.defineProperty(e,n,{value:t,enumerable:!0,configurable:!0,writable:!0}):e[n]=t}):Object.getOwnPropertyDescriptors?Object.defineProperties(o,Object.getOwnPropertyDescriptors(i)):e(Object(i)).forEach(function(t){Object.defineProperty(o,t,Object.getOwnPropertyDescriptor(i,t))})}return o}function o(t){return(o="function"==typeof Symbol&&"symbol"==typeof Symbol.iterator?function(t){return typeof t}:function(t){return t&&"function"==typeof Symbol&&t.constructor===Symbol&&t!==Symbol.prototype?"symbol":typeof t})(t)}function a(){return(a=Object.assign||function(t){for(var e=1;e<arguments.length;e++){var n,o=arguments[e];for(n in o)Object.prototype.hasOwnProperty.call(o,n)&&(t[n]=o[n])}return t}).apply(this,arguments)}function i(t,e){if(null==t)return{};var n,o=function(t,e){if(null==t)return{};for(var n,o={},i=Object.keys(t),r=0;r<i.length;r++)n=i[r],0<=e.indexOf(n)||(o[n]=t[n]);return o}(t,e);if(Object.getOwnPropertySymbols)for(var i=Object.getOwnPropertySymbols(t),r=0;r<i.length;r++)n=i[r],0<=e.indexOf(n)||Object.prototype.propertyIsEnumerable.call(t,n)&&(o[n]=t[n]);return o}function r(t){return function(t){if(Array.isArray(t))return l(t)}(t)||function(t){if("undefined"!=typeof Symbol&&null!=t[Symbol.iterator]||null!=t["@@iterator"])return Array.from(t)}(t)||function(t,e){if(t){if("string"==typeof t)return l(t,e);var n=Object.prototype.toString.call(t).slice(8,-1);return"Map"===(n="Object"===n&&t.constructor?t.constructor.name:n)||"Set"===n?Array.from(t):"Arguments"===n||/^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(n)?l(t,e):void 0}}(t)||function(){throw new TypeError("Invalid attempt to spread non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.")}()}function l(t,e){(null==e||e>t.length)&&(e=t.length);for(var n=0,o=new Array(e);n<e;n++)o[n]=t[n];return o}function t(t){if("undefined"!=typeof window&&window.navigator)return!!navigator.userAgent.match(t)}var y=t(/(?:Trident.*rv[ :]?11\.|msie|iemobile|Windows Phone)/i),w=t(/Edge/i),s=t(/firefox/i),u=t(/safari/i)&&!t(/chrome/i)&&!t(/android/i),n=t(/iP(ad|od|hone)/i),c=t(/chrome/i)&&t(/android/i),d={capture:!1,passive:!1};function h(t,e,n){t.addEventListener(e,n,!y&&d)}function f(t,e,n){t.removeEventListener(e,n,!y&&d)}function p(t,e){if(e&&(">"===e[0]&&(e=e.substring(1)),t))try{if(t.matches)return t.matches(e);if(t.msMatchesSelector)return t.msMatchesSelector(e);if(t.webkitMatchesSelector)return t.webkitMatchesSelector(e)}catch(t){return}}function g(t){return t.host&&t!==document&&t.host.nodeType?t.host:t.parentNode}function P(t,e,n,o){if(t){n=n||document;do{if(null!=e&&(">"!==e[0]||t.parentNode===n)&&p(t,e)||o&&t===n)return t}while(t!==n&&(t=g(t)))}return null}var m,v=/\s+/g;function k(t,e,n){var o;t&&e&&(t.classList?t.classList[n?"add":"remove"](e):(o=(" "+t.className+" ").replace(v," ").replace(" "+e+" "," "),t.className=(o+(n?" "+e:"")).replace(v," ")))}function R(t,e,n){var o=t&&t.style;if(o){if(void 0===n)return document.defaultView&&document.defaultView.getComputedStyle?n=document.defaultView.getComputedStyle(t,""):t.currentStyle&&(n=t.currentStyle),void 0===e?n:n[e];o[e=!(e in o||-1!==e.indexOf("webkit"))?"-webkit-"+e:e]=n+("string"==typeof n?"":"px")}}function b(t,e){var n="";if("string"==typeof t)n=t;else do{var o=R(t,"transform")}while(o&&"none"!==o&&(n=o+" "+n),!e&&(t=t.parentNode));var i=window.DOMMatrix||window.WebKitCSSMatrix||window.CSSMatrix||window.MSCSSMatrix;return i&&new i(n)}function E(t,e,n){if(t){var o=t.getElementsByTagName(e),i=0,r=o.length;if(n)for(;i<r;i++)n(o[i],i);return o}return[]}function O(){var t=document.scrollingElement;return t||document.documentElement}function X(t,e,n,o,i){if(t.getBoundingClientRect||t===window){var r,a,l,s,c,u,d=t!==window&&t.parentNode&&t!==O()?(a=(r=t.getBoundingClientRect()).top,l=r.left,s=r.bottom,c=r.right,u=r.height,r.width):(l=a=0,s=window.innerHeight,c=window.innerWidth,u=window.innerHeight,window.innerWidth);if((e||n)&&t!==window&&(i=i||t.parentNode,!y))do{if(i&&i.getBoundingClientRect&&("none"!==R(i,"transform")||n&&"static"!==R(i,"position"))){var h=i.getBoundingClientRect();a-=h.top+parseInt(R(i,"border-top-width")),l-=h.left+parseInt(R(i,"border-left-width")),s=a+r.height,c=l+r.width;break}}while(i=i.parentNode);return o&&t!==window&&(o=(e=b(i||t))&&e.a,t=e&&e.d,e&&(s=(a/=t)+(u/=t),c=(l/=o)+(d/=o))),{top:a,left:l,bottom:s,right:c,width:d,height:u}}}function Y(t,e,n){for(var o=M(t,!0),i=X(t)[e];o;){var r=X(o)[n];if(!("top"===n||"left"===n?r<=i:i<=r))return o;if(o===O())break;o=M(o,!1)}return!1}function B(t,e,n,o){for(var i=0,r=0,a=t.children;r<a.length;){if("none"!==a[r].style.display&&a[r]!==jt.ghost&&(o||a[r]!==jt.dragged)&&P(a[r],n.draggable,t,!1)){if(i===e)return a[r];i++}r++}return null}function F(t,e){for(var n=t.lastElementChild;n&&(n===jt.ghost||"none"===R(n,"display")||e&&!p(n,e));)n=n.previousElementSibling;return n||null}function j(t,e){var n=0;if(!t||!t.parentNode)return-1;for(;t=t.previousElementSibling;)"TEMPLATE"===t.nodeName.toUpperCase()||t===jt.clone||e&&!p(t,e)||n++;return n}function D(t){var e=0,n=0,o=O();if(t)do{var i=b(t),r=i.a,i=i.d}while(e+=t.scrollLeft*r,n+=t.scrollTop*i,t!==o&&(t=t.parentNode));return[e,n]}function M(t,e){if(!t||!t.getBoundingClientRect)return O();var n=t,o=!1;do{if(n.clientWidth<n.scrollWidth||n.clientHeight<n.scrollHeight){var i=R(n);if(n.clientWidth<n.scrollWidth&&("auto"==i.overflowX||"scroll"==i.overflowX)||n.clientHeight<n.scrollHeight&&("auto"==i.overflowY||"scroll"==i.overflowY)){if(!n.getBoundingClientRect||n===document.body)return O();if(o||e)return n;o=!0}}}while(n=n.parentNode);return O()}function S(t,e){return Math.round(t.top)===Math.round(e.top)&&Math.round(t.left)===Math.round(e.left)&&Math.round(t.height)===Math.round(e.height)&&Math.round(t.width)===Math.round(e.width)}function _(e,n){return function(){var t;m||(1===(t=arguments).length?e.call(this,t[0]):e.apply(this,t),m=setTimeout(function(){m=void 0},n))}}function H(t,e,n){t.scrollLeft+=e,t.scrollTop+=n}function C(t){var e=window.Polymer,n=window.jQuery||window.Zepto;return e&&e.dom?e.dom(t).cloneNode(!0):n?n(t).clone(!0)[0]:t.cloneNode(!0)}function T(t,e){R(t,"position","absolute"),R(t,"top",e.top),R(t,"left",e.left),R(t,"width",e.width),R(t,"height",e.height)}function x(t){R(t,"position",""),R(t,"top",""),R(t,"left",""),R(t,"width",""),R(t,"height","")}function L(n,o,i){var r={};return Array.from(n.children).forEach(function(t){var e;P(t,o.draggable,n,!1)&&!t.animated&&t!==i&&(e=X(t),r.left=Math.min(null!==(t=r.left)&&void 0!==t?t:1/0,e.left),r.top=Math.min(null!==(t=r.top)&&void 0!==t?t:1/0,e.top),r.right=Math.max(null!==(t=r.right)&&void 0!==t?t:-1/0,e.right),r.bottom=Math.max(null!==(t=r.bottom)&&void 0!==t?t:-1/0,e.bottom))}),r.width=r.right-r.left,r.height=r.bottom-r.top,r.x=r.left,r.y=r.top,r}var K="Sortable"+(new Date).getTime();function A(){var e,o=[];return{captureAnimationState:function(){o=[],this.options.animation&&[].slice.call(this.el.children).forEach(function(t){var e,n;"none"!==R(t,"display")&&t!==jt.ghost&&(o.push({target:t,rect:X(t)}),e=I({},o[o.length-1].rect),!t.thisAnimationDuration||(n=b(t,!0))&&(e.top-=n.f,e.left-=n.e),t.fromRect=e)})},addAnimationState:function(t){o.push(t)},removeAnimationState:function(t){o.splice(function(t,e){for(var n in t)if(t.hasOwnProperty(n))for(var o in e)if(e.hasOwnProperty(o)&&e[o]===t[n][o])return Number(n);return-1}(o,{target:t}),1)},animateAll:function(t){var c=this;if(!this.options.animation)return clearTimeout(e),void("function"==typeof t&&t());var u=!1,d=0;o.forEach(function(t){var e=0,n=t.target,o=n.fromRect,i=X(n),r=n.prevFromRect,a=n.prevToRect,l=t.rect,s=b(n,!0);s&&(i.top-=s.f,i.left-=s.e),n.toRect=i,n.thisAnimationDuration&&S(r,i)&&!S(o,i)&&(l.top-i.top)/(l.left-i.left)==(o.top-i.top)/(o.left-i.left)&&(t=l,s=r,r=a,a=c.options,e=Math.sqrt(Math.pow(s.top-t.top,2)+Math.pow(s.left-t.left,2))/Math.sqrt(Math.pow(s.top-r.top,2)+Math.pow(s.left-r.left,2))*a.animation),S(i,o)||(n.prevFromRect=o,n.prevToRect=i,e=e||c.options.animation,c.animate(n,l,i,e)),e&&(u=!0,d=Math.max(d,e),clearTimeout(n.animationResetTimer),n.animationResetTimer=setTimeout(function(){n.animationTime=0,n.prevFromRect=null,n.fromRect=null,n.prevToRect=null,n.thisAnimationDuration=null},e),n.thisAnimationDuration=e)}),clearTimeout(e),u?e=setTimeout(function(){"function"==typeof t&&t()},d):"function"==typeof t&&t(),o=[]},animate:function(t,e,n,o){var i,r;o&&(R(t,"transition",""),R(t,"transform",""),i=(r=b(this.el))&&r.a,r=r&&r.d,i=(e.left-n.left)/(i||1),r=(e.top-n.top)/(r||1),t.animatingX=!!i,t.animatingY=!!r,R(t,"transform","translate3d("+i+"px,"+r+"px,0)"),this.forRepaintDummy=t.offsetWidth,R(t,"transition","transform "+o+"ms"+(this.options.easing?" "+this.options.easing:"")),R(t,"transform","translate3d(0,0,0)"),"number"==typeof t.animated&&clearTimeout(t.animated),t.animated=setTimeout(function(){R(t,"transition",""),R(t,"transform",""),t.animated=!1,t.animatingX=!1,t.animatingY=!1},o))}}}var N=[],W={initializeByDefault:!0},z={mount:function(e){for(var t in W)!W.hasOwnProperty(t)||t in e||(e[t]=W[t]);N.forEach(function(t){if(t.pluginName===e.pluginName)throw"Sortable: Cannot mount plugin ".concat(e.pluginName," more than once")}),N.push(e)},pluginEvent:function(e,n,o){var t=this;this.eventCanceled=!1,o.cancel=function(){t.eventCanceled=!0};var i=e+"Global";N.forEach(function(t){n[t.pluginName]&&(n[t.pluginName][i]&&n[t.pluginName][i](I({sortable:n},o)),n.options[t.pluginName]&&n[t.pluginName][e]&&n[t.pluginName][e](I({sortable:n},o)))})},initializePlugins:function(n,o,i,t){for(var e in N.forEach(function(t){var e=t.pluginName;(n.options[e]||t.initializeByDefault)&&((t=new t(n,o,n.options)).sortable=n,t.options=n.options,n[e]=t,a(i,t.defaults))}),n.options){var r;n.options.hasOwnProperty(e)&&(void 0!==(r=this.modifyOption(n,e,n.options[e]))&&(n.options[e]=r))}},getEventProperties:function(e,n){var o={};return N.forEach(function(t){"function"==typeof t.eventProperties&&a(o,t.eventProperties.call(n[t.pluginName],e))}),o},modifyOption:function(e,n,o){var i;return N.forEach(function(t){e[t.pluginName]&&t.optionListeners&&"function"==typeof t.optionListeners[n]&&(i=t.optionListeners[n].call(e[t.pluginName],o))}),i}};function G(t){var e=t.sortable,n=t.rootEl,o=t.name,i=t.targetEl,r=t.cloneEl,a=t.toEl,l=t.fromEl,s=t.oldIndex,c=t.newIndex,u=t.oldDraggableIndex,d=t.newDraggableIndex,h=t.originalEvent,f=t.putSortable,p=t.extraEventProperties;if(e=e||n&&n[K]){var g,m=e.options,t="on"+o.charAt(0).toUpperCase()+o.substr(1);!window.CustomEvent||y||w?(g=document.createEvent("Event")).initEvent(o,!0,!0):g=new CustomEvent(o,{bubbles:!0,cancelable:!0}),g.to=a||n,g.from=l||n,g.item=i||n,g.clone=r,g.oldIndex=s,g.newIndex=c,g.oldDraggableIndex=u,g.newDraggableIndex=d,g.originalEvent=h,g.pullMode=f?f.lastPutMode:void 0;var v,b=I(I({},p),z.getEventProperties(o,e));for(v in b)g[v]=b[v];n&&n.dispatchEvent(g),m[t]&&m[t].call(e,g)}}function U(t,e){var n=(o=2<arguments.length&&void 0!==arguments[2]?arguments[2]:{}).evt,o=i(o,q);z.pluginEvent.bind(jt)(t,e,I({dragEl:Z,parentEl:$,ghostEl:Q,rootEl:J,nextEl:tt,lastDownEl:et,cloneEl:nt,cloneHidden:ot,dragStarted:mt,putSortable:ct,activeSortable:jt.active,originalEvent:n,oldIndex:it,oldDraggableIndex:at,newIndex:rt,newDraggableIndex:lt,hideGhostForTarget:Xt,unhideGhostForTarget:Yt,cloneNowHidden:function(){ot=!0},cloneNowShown:function(){ot=!1},dispatchSortableEvent:function(t){V({sortable:e,name:t,originalEvent:n})}},o))}var q=["evt"];function V(t){G(I({putSortable:ct,cloneEl:nt,targetEl:Z,rootEl:J,oldIndex:it,oldDraggableIndex:at,newIndex:rt,newDraggableIndex:lt},t))}var Z,$,Q,J,tt,et,nt,ot,it,rt,at,lt,st,ct,ut,dt,ht,ft,pt,gt,mt,vt,bt,yt,wt,Et=!1,Dt=!1,St=[],_t=!1,Ct=!1,Tt=[],xt=!1,Ot=[],Mt="undefined"!=typeof document,At=n,Nt=w||y?"cssFloat":"float",It=Mt&&!c&&!n&&"draggable"in document.createElement("div"),Pt=function(){if(Mt){if(y)return!1;var t=document.createElement("x");return t.style.cssText="pointer-events:auto","auto"===t.style.pointerEvents}}(),kt=function(t,e){var n=R(t),o=parseInt(n.width)-parseInt(n.paddingLeft)-parseInt(n.paddingRight)-parseInt(n.borderLeftWidth)-parseInt(n.borderRightWidth),i=B(t,0,e),r=B(t,1,e),a=i&&R(i),l=r&&R(r),s=a&&parseInt(a.marginLeft)+parseInt(a.marginRight)+X(i).width,t=l&&parseInt(l.marginLeft)+parseInt(l.marginRight)+X(r).width;if("flex"===n.display)return"column"===n.flexDirection||"column-reverse"===n.flexDirection?"vertical":"horizontal";if("grid"===n.display)return n.gridTemplateColumns.split(" ").length<=1?"vertical":"horizontal";if(i&&a.float&&"none"!==a.float){e="left"===a.float?"left":"right";return!r||"both"!==l.clear&&l.clear!==e?"horizontal":"vertical"}return i&&("block"===a.display||"flex"===a.display||"table"===a.display||"grid"===a.display||o<=s&&"none"===n[Nt]||r&&"none"===n[Nt]&&o<s+t)?"vertical":"horizontal"},Rt=function(t){function l(r,a){return function(t,e,n,o){var i=t.options.group.name&&e.options.group.name&&t.options.group.name===e.options.group.name;if(null==r&&(a||i))return!0;if(null==r||!1===r)return!1;if(a&&"clone"===r)return r;if("function"==typeof r)return l(r(t,e,n,o),a)(t,e,n,o);e=(a?t:e).options.group.name;return!0===r||"string"==typeof r&&r===e||r.join&&-1<r.indexOf(e)}}var e={},n=t.group;n&&"object"==o(n)||(n={name:n}),e.name=n.name,e.checkPull=l(n.pull,!0),e.checkPut=l(n.put),e.revertClone=n.revertClone,t.group=e},Xt=function(){!Pt&&Q&&R(Q,"display","none")},Yt=function(){!Pt&&Q&&R(Q,"display","")};Mt&&!c&&document.addEventListener("click",function(t){if(Dt)return t.preventDefault(),t.stopPropagation&&t.stopPropagation(),t.stopImmediatePropagation&&t.stopImmediatePropagation(),Dt=!1},!0);function Bt(t){if(Z){t=t.touches?t.touches[0]:t;var e=(i=t.clientX,r=t.clientY,St.some(function(t){var e=t[K].options.emptyInsertThreshold;if(e&&!F(t)){var n=X(t),o=i>=n.left-e&&i<=n.right+e,e=r>=n.top-e&&r<=n.bottom+e;return o&&e?a=t:void 0}}),a);if(e){var n,o={};for(n in t)t.hasOwnProperty(n)&&(o[n]=t[n]);o.target=o.rootEl=e,o.preventDefault=void 0,o.stopPropagation=void 0,e[K]._onDragOver(o)}}var i,r,a}function Ft(t){Z&&Z.parentNode[K]._isOutsideThisEl(t.target)}function jt(t,e){if(!t||!t.nodeType||1!==t.nodeType)throw"Sortable: `el` must be an HTMLElement, not ".concat({}.toString.call(t));this.el=t,this.options=e=a({},e),t[K]=this;var n,o,i={group:null,sort:!0,disabled:!1,store:null,handle:null,draggable:/^[uo]l$/i.test(t.nodeName)?">li":">*",swapThreshold:1,invertSwap:!1,invertedSwapThreshold:null,removeCloneOnHide:!0,direction:function(){return kt(t,this.options)},ghostClass:"sortable-ghost",chosenClass:"sortable-chosen",dragClass:"sortable-drag",ignore:"a, img",filter:null,preventOnFilter:!0,animation:0,easing:null,setData:function(t,e){t.setData("Text",e.textContent)},dropBubble:!1,dragoverBubble:!1,dataIdAttr:"data-id",delay:0,delayOnTouchOnly:!1,touchStartThreshold:(Number.parseInt?Number:window).parseInt(window.devicePixelRatio,10)||1,forceFallback:!1,fallbackClass:"sortable-fallback",fallbackOnBody:!1,fallbackTolerance:0,fallbackOffset:{x:0,y:0},supportPointer:!1!==jt.supportPointer&&"PointerEvent"in window&&!u,emptyInsertThreshold:5};for(n in z.initializePlugins(this,t,i),i)n in e||(e[n]=i[n]);for(o in Rt(e),this)"_"===o.charAt(0)&&"function"==typeof this[o]&&(this[o]=this[o].bind(this));this.nativeDraggable=!e.forceFallback&&It,this.nativeDraggable&&(this.options.touchStartThreshold=1),e.supportPointer?h(t,"pointerdown",this._onTapStart):(h(t,"mousedown",this._onTapStart),h(t,"touchstart",this._onTapStart)),this.nativeDraggable&&(h(t,"dragover",this),h(t,"dragenter",this)),St.push(this.el),e.store&&e.store.get&&this.sort(e.store.get(this)||[]),a(this,A())}function Ht(t,e,n,o,i,r,a,l){var s,c,u=t[K],d=u.options.onMove;return!window.CustomEvent||y||w?(s=document.createEvent("Event")).initEvent("move",!0,!0):s=new CustomEvent("move",{bubbles:!0,cancelable:!0}),s.to=e,s.from=t,s.dragged=n,s.draggedRect=o,s.related=i||e,s.relatedRect=r||X(e),s.willInsertAfter=l,s.originalEvent=a,t.dispatchEvent(s),c=d?d.call(u,s,a):c}function Lt(t){t.draggable=!1}function Kt(){xt=!1}function Wt(t){return setTimeout(t,0)}function zt(t){return clearTimeout(t)}jt.prototype={constructor:jt,_isOutsideThisEl:function(t){this.el.contains(t)||t===this.el||(vt=null)},_getDirection:function(t,e){return"function"==typeof this.options.direction?this.options.direction.call(this,t,e,Z):this.options.direction},_onTapStart:function(e){if(e.cancelable){var n=this,o=this.el,t=this.options,i=t.preventOnFilter,r=e.type,a=e.touches&&e.touches[0]||e.pointerType&&"touch"===e.pointerType&&e,l=(a||e).target,s=e.target.shadowRoot&&(e.path&&e.path[0]||e.composedPath&&e.composedPath()[0])||l,c=t.filter;if(!function(t){Ot.length=0;var e=t.getElementsByTagName("input"),n=e.length;for(;n--;){var o=e[n];o.checked&&Ot.push(o)}}(o),!Z&&!(/mousedown|pointerdown/.test(r)&&0!==e.button||t.disabled)&&!s.isContentEditable&&(this.nativeDraggable||!u||!l||"SELECT"!==l.tagName.toUpperCase())&&!((l=P(l,t.draggable,o,!1))&&l.animated||et===l)){if(it=j(l),at=j(l,t.draggable),"function"==typeof c){if(c.call(this,e,l,this))return V({sortable:n,rootEl:s,name:"filter",targetEl:l,toEl:o,fromEl:o}),U("filter",n,{evt:e}),void(i&&e.cancelable&&e.preventDefault())}else if(c=c&&c.split(",").some(function(t){if(t=P(s,t.trim(),o,!1))return V({sortable:n,rootEl:t,name:"filter",targetEl:l,fromEl:o,toEl:o}),U("filter",n,{evt:e}),!0}))return void(i&&e.cancelable&&e.preventDefault());t.handle&&!P(s,t.handle,o,!1)||this._prepareDragStart(e,a,l)}}},_prepareDragStart:function(t,e,n){var o,i=this,r=i.el,a=i.options,l=r.ownerDocument;n&&!Z&&n.parentNode===r&&(o=X(n),J=r,$=(Z=n).parentNode,tt=Z.nextSibling,et=n,st=a.group,ut={target:jt.dragged=Z,clientX:(e||t).clientX,clientY:(e||t).clientY},pt=ut.clientX-o.left,gt=ut.clientY-o.top,this._lastX=(e||t).clientX,this._lastY=(e||t).clientY,Z.style["will-change"]="all",o=function(){U("delayEnded",i,{evt:t}),jt.eventCanceled?i._onDrop():(i._disableDelayedDragEvents(),!s&&i.nativeDraggable&&(Z.draggable=!0),i._triggerDragStart(t,e),V({sortable:i,name:"choose",originalEvent:t}),k(Z,a.chosenClass,!0))},a.ignore.split(",").forEach(function(t){E(Z,t.trim(),Lt)}),h(l,"dragover",Bt),h(l,"mousemove",Bt),h(l,"touchmove",Bt),h(l,"mouseup",i._onDrop),h(l,"touchend",i._onDrop),h(l,"touchcancel",i._onDrop),s&&this.nativeDraggable&&(this.options.touchStartThreshold=4,Z.draggable=!0),U("delayStart",this,{evt:t}),!a.delay||a.delayOnTouchOnly&&!e||this.nativeDraggable&&(w||y)?o():jt.eventCanceled?this._onDrop():(h(l,"mouseup",i._disableDelayedDrag),h(l,"touchend",i._disableDelayedDrag),h(l,"touchcancel",i._disableDelayedDrag),h(l,"mousemove",i._delayedDragTouchMoveHandler),h(l,"touchmove",i._delayedDragTouchMoveHandler),a.supportPointer&&h(l,"pointermove",i._delayedDragTouchMoveHandler),i._dragStartTimer=setTimeout(o,a.delay)))},_delayedDragTouchMoveHandler:function(t){t=t.touches?t.touches[0]:t;Math.max(Math.abs(t.clientX-this._lastX),Math.abs(t.clientY-this._lastY))>=Math.floor(this.options.touchStartThreshold/(this.nativeDraggable&&window.devicePixelRatio||1))&&this._disableDelayedDrag()},_disableDelayedDrag:function(){Z&&Lt(Z),clearTimeout(this._dragStartTimer),this._disableDelayedDragEvents()},_disableDelayedDragEvents:function(){var t=this.el.ownerDocument;f(t,"mouseup",this._disableDelayedDrag),f(t,"touchend",this._disableDelayedDrag),f(t,"touchcancel",this._disableDelayedDrag),f(t,"mousemove",this._delayedDragTouchMoveHandler),f(t,"touchmove",this._delayedDragTouchMoveHandler),f(t,"pointermove",this._delayedDragTouchMoveHandler)},_triggerDragStart:function(t,e){e=e||"touch"==t.pointerType&&t,!this.nativeDraggable||e?this.options.supportPointer?h(document,"pointermove",this._onTouchMove):h(document,e?"touchmove":"mousemove",this._onTouchMove):(h(Z,"dragend",this),h(J,"dragstart",this._onDragStart));try{document.selection?Wt(function(){document.selection.empty()}):window.getSelection().removeAllRanges()}catch(t){}},_dragStarted:function(t,e){var n;Et=!1,J&&Z?(U("dragStarted",this,{evt:e}),this.nativeDraggable&&h(document,"dragover",Ft),n=this.options,t||k(Z,n.dragClass,!1),k(Z,n.ghostClass,!0),jt.active=this,t&&this._appendGhost(),V({sortable:this,name:"start",originalEvent:e})):this._nulling()},_emulateDragOver:function(){if(dt){this._lastX=dt.clientX,this._lastY=dt.clientY,Xt();for(var t=document.elementFromPoint(dt.clientX,dt.clientY),e=t;t&&t.shadowRoot&&(t=t.shadowRoot.elementFromPoint(dt.clientX,dt.clientY))!==e;)e=t;if(Z.parentNode[K]._isOutsideThisEl(t),e)do{if(e[K])if(e[K]._onDragOver({clientX:dt.clientX,clientY:dt.clientY,target:t,rootEl:e})&&!this.options.dragoverBubble)break}while(e=g(t=e));Yt()}},_onTouchMove:function(t){if(ut){var e=this.options,n=e.fallbackTolerance,o=e.fallbackOffset,i=t.touches?t.touches[0]:t,r=Q&&b(Q,!0),a=Q&&r&&r.a,l=Q&&r&&r.d,e=At&&wt&&D(wt),a=(i.clientX-ut.clientX+o.x)/(a||1)+(e?e[0]-Tt[0]:0)/(a||1),l=(i.clientY-ut.clientY+o.y)/(l||1)+(e?e[1]-Tt[1]:0)/(l||1);if(!jt.active&&!Et){if(n&&Math.max(Math.abs(i.clientX-this._lastX),Math.abs(i.clientY-this._lastY))<n)return;this._onDragStart(t,!0)}Q&&(r?(r.e+=a-(ht||0),r.f+=l-(ft||0)):r={a:1,b:0,c:0,d:1,e:a,f:l},r="matrix(".concat(r.a,",").concat(r.b,",").concat(r.c,",").concat(r.d,",").concat(r.e,",").concat(r.f,")"),R(Q,"webkitTransform",r),R(Q,"mozTransform",r),R(Q,"msTransform",r),R(Q,"transform",r),ht=a,ft=l,dt=i),t.cancelable&&t.preventDefault()}},_appendGhost:function(){if(!Q){var t=this.options.fallbackOnBody?document.body:J,e=X(Z,!0,At,!0,t),n=this.options;if(At){for(wt=t;"static"===R(wt,"position")&&"none"===R(wt,"transform")&&wt!==document;)wt=wt.parentNode;wt!==document.body&&wt!==document.documentElement?(wt===document&&(wt=O()),e.top+=wt.scrollTop,e.left+=wt.scrollLeft):wt=O(),Tt=D(wt)}k(Q=Z.cloneNode(!0),n.ghostClass,!1),k(Q,n.fallbackClass,!0),k(Q,n.dragClass,!0),R(Q,"transition",""),R(Q,"transform",""),R(Q,"box-sizing","border-box"),R(Q,"margin",0),R(Q,"top",e.top),R(Q,"left",e.left),R(Q,"width",e.width),R(Q,"height",e.height),R(Q,"opacity","0.8"),R(Q,"position",At?"absolute":"fixed"),R(Q,"zIndex","100000"),R(Q,"pointerEvents","none"),jt.ghost=Q,t.appendChild(Q),R(Q,"transform-origin",pt/parseInt(Q.style.width)*100+"% "+gt/parseInt(Q.style.height)*100+"%")}},_onDragStart:function(t,e){var n=this,o=t.dataTransfer,i=n.options;U("dragStart",this,{evt:t}),jt.eventCanceled?this._onDrop():(U("setupClone",this),jt.eventCanceled||((nt=C(Z)).removeAttribute("id"),nt.draggable=!1,nt.style["will-change"]="",this._hideClone(),k(nt,this.options.chosenClass,!1),jt.clone=nt),n.cloneId=Wt(function(){U("clone",n),jt.eventCanceled||(n.options.removeCloneOnHide||J.insertBefore(nt,Z),n._hideClone(),V({sortable:n,name:"clone"}))}),e||k(Z,i.dragClass,!0),e?(Dt=!0,n._loopId=setInterval(n._emulateDragOver,50)):(f(document,"mouseup",n._onDrop),f(document,"touchend",n._onDrop),f(document,"touchcancel",n._onDrop),o&&(o.effectAllowed="move",i.setData&&i.setData.call(n,o,Z)),h(document,"drop",n),R(Z,"transform","translateZ(0)")),Et=!0,n._dragStartId=Wt(n._dragStarted.bind(n,e,t)),h(document,"selectstart",n),mt=!0,u&&R(document.body,"user-select","none"))},_onDragOver:function(n){var o,i,r,t,e,a=this.el,l=n.target,s=this.options,c=s.group,u=jt.active,d=st===c,h=s.sort,f=ct||u,p=this,g=!1;if(!xt){if(void 0!==n.preventDefault&&n.cancelable&&n.preventDefault(),l=P(l,s.draggable,a,!0),O("dragOver"),jt.eventCanceled)return g;if(Z.contains(n.target)||l.animated&&l.animatingX&&l.animatingY||p._ignoreWhileAnimating===l)return A(!1);if(Dt=!1,u&&!s.disabled&&(d?h||(i=$!==J):ct===this||(this.lastPutMode=st.checkPull(this,u,Z,n))&&c.checkPut(this,u,Z,n))){if(r="vertical"===this._getDirection(n,l),o=X(Z),O("dragOverValid"),jt.eventCanceled)return g;if(i)return $=J,M(),this._hideClone(),O("revert"),jt.eventCanceled||(tt?J.insertBefore(Z,tt):J.appendChild(Z)),A(!0);var m=F(a,s.draggable);if(m&&(S=n,c=r,x=X(F((D=this).el,D.options.draggable)),D=L(D.el,D.options,Q),!(c?S.clientX>D.right+10||S.clientY>x.bottom&&S.clientX>x.left:S.clientY>D.bottom+10||S.clientX>x.right&&S.clientY>x.top)||m.animated)){if(m&&(t=n,e=r,C=X(B((_=this).el,0,_.options,!0)),_=L(_.el,_.options,Q),e?t.clientX<_.left-10||t.clientY<C.top&&t.clientX<C.right:t.clientY<_.top-10||t.clientY<C.bottom&&t.clientX<C.left)){var v=B(a,0,s,!0);if(v===Z)return A(!1);if(E=X(l=v),!1!==Ht(J,a,Z,o,l,E,n,!1))return M(),a.insertBefore(Z,v),$=a,N(),A(!0)}else if(l.parentNode===a){var b,y,w,E=X(l),D=Z.parentNode!==a,S=(S=Z.animated&&Z.toRect||o,x=l.animated&&l.toRect||E,_=(e=r)?S.left:S.top,t=e?S.right:S.bottom,C=e?S.width:S.height,v=e?x.left:x.top,S=e?x.right:x.bottom,x=e?x.width:x.height,!(_===v||t===S||_+C/2===v+x/2)),_=r?"top":"left",C=Y(l,"top","top")||Y(Z,"top","top"),v=C?C.scrollTop:void 0;if(vt!==l&&(y=E[_],_t=!1,Ct=!S&&s.invertSwap||D),0!==(b=function(t,e,n,o,i,r,a,l){var s=o?t.clientY:t.clientX,c=o?n.height:n.width,t=o?n.top:n.left,o=o?n.bottom:n.right,n=!1;if(!a)if(l&&yt<c*i){if(_t=!_t&&(1===bt?t+c*r/2<s:s<o-c*r/2)?!0:_t)n=!0;else if(1===bt?s<t+yt:o-yt<s)return-bt}else if(t+c*(1-i)/2<s&&s<o-c*(1-i)/2)return function(t){return j(Z)<j(t)?1:-1}(e);if((n=n||a)&&(s<t+c*r/2||o-c*r/2<s))return t+c/2<s?1:-1;return 0}(n,l,E,r,S?1:s.swapThreshold,null==s.invertedSwapThreshold?s.swapThreshold:s.invertedSwapThreshold,Ct,vt===l)))for(var T=j(Z);(w=$.children[T-=b])&&("none"===R(w,"display")||w===Q););if(0===b||w===l)return A(!1);bt=b;var x=(vt=l).nextElementSibling,D=!1,S=Ht(J,a,Z,o,l,E,n,D=1===b);if(!1!==S)return 1!==S&&-1!==S||(D=1===S),xt=!0,setTimeout(Kt,30),M(),D&&!x?a.appendChild(Z):l.parentNode.insertBefore(Z,D?x:l),C&&H(C,0,v-C.scrollTop),$=Z.parentNode,void 0===y||Ct||(yt=Math.abs(y-X(l)[_])),N(),A(!0)}}else{if(m===Z)return A(!1);if((l=m&&a===n.target?m:l)&&(E=X(l)),!1!==Ht(J,a,Z,o,l,E,n,!!l))return M(),m&&m.nextSibling?a.insertBefore(Z,m.nextSibling):a.appendChild(Z),$=a,N(),A(!0)}if(a.contains(Z))return A(!1)}return!1}function O(t,e){U(t,p,I({evt:n,isOwner:d,axis:r?"vertical":"horizontal",revert:i,dragRect:o,targetRect:E,canSort:h,fromSortable:f,target:l,completed:A,onMove:function(t,e){return Ht(J,a,Z,o,t,X(t),n,e)},changed:N},e))}function M(){O("dragOverAnimationCapture"),p.captureAnimationState(),p!==f&&f.captureAnimationState()}function A(t){return O("dragOverCompleted",{insertion:t}),t&&(d?u._hideClone():u._showClone(p),p!==f&&(k(Z,(ct||u).options.ghostClass,!1),k(Z,s.ghostClass,!0)),ct!==p&&p!==jt.active?ct=p:p===jt.active&&ct&&(ct=null),f===p&&(p._ignoreWhileAnimating=l),p.animateAll(function(){O("dragOverAnimationComplete"),p._ignoreWhileAnimating=null}),p!==f&&(f.animateAll(),f._ignoreWhileAnimating=null)),(l===Z&&!Z.animated||l===a&&!l.animated)&&(vt=null),s.dragoverBubble||n.rootEl||l===document||(Z.parentNode[K]._isOutsideThisEl(n.target),t||Bt(n)),!s.dragoverBubble&&n.stopPropagation&&n.stopPropagation(),g=!0}function N(){rt=j(Z),lt=j(Z,s.draggable),V({sortable:p,name:"change",toEl:a,newIndex:rt,newDraggableIndex:lt,originalEvent:n})}},_ignoreWhileAnimating:null,_offMoveEvents:function(){f(document,"mousemove",this._onTouchMove),f(document,"touchmove",this._onTouchMove),f(document,"pointermove",this._onTouchMove),f(document,"dragover",Bt),f(document,"mousemove",Bt),f(document,"touchmove",Bt)},_offUpEvents:function(){var t=this.el.ownerDocument;f(t,"mouseup",this._onDrop),f(t,"touchend",this._onDrop),f(t,"pointerup",this._onDrop),f(t,"touchcancel",this._onDrop),f(document,"selectstart",this)},_onDrop:function(t){var e=this.el,n=this.options;rt=j(Z),lt=j(Z,n.draggable),U("drop",this,{evt:t}),$=Z&&Z.parentNode,rt=j(Z),lt=j(Z,n.draggable),jt.eventCanceled||(_t=Ct=Et=!1,clearInterval(this._loopId),clearTimeout(this._dragStartTimer),zt(this.cloneId),zt(this._dragStartId),this.nativeDraggable&&(f(document,"drop",this),f(e,"dragstart",this._onDragStart)),this._offMoveEvents(),this._offUpEvents(),u&&R(document.body,"user-select",""),R(Z,"transform",""),t&&(mt&&(t.cancelable&&t.preventDefault(),n.dropBubble||t.stopPropagation()),Q&&Q.parentNode&&Q.parentNode.removeChild(Q),(J===$||ct&&"clone"!==ct.lastPutMode)&&nt&&nt.parentNode&&nt.parentNode.removeChild(nt),Z&&(this.nativeDraggable&&f(Z,"dragend",this),Lt(Z),Z.style["will-change"]="",mt&&!Et&&k(Z,(ct||this).options.ghostClass,!1),k(Z,this.options.chosenClass,!1),V({sortable:this,name:"unchoose",toEl:$,newIndex:null,newDraggableIndex:null,originalEvent:t}),J!==$?(0<=rt&&(V({rootEl:$,name:"add",toEl:$,fromEl:J,originalEvent:t}),V({sortable:this,name:"remove",toEl:$,originalEvent:t}),V({rootEl:$,name:"sort",toEl:$,fromEl:J,originalEvent:t}),V({sortable:this,name:"sort",toEl:$,originalEvent:t})),ct&&ct.save()):rt!==it&&0<=rt&&(V({sortable:this,name:"update",toEl:$,originalEvent:t}),V({sortable:this,name:"sort",toEl:$,originalEvent:t})),jt.active&&(null!=rt&&-1!==rt||(rt=it,lt=at),V({sortable:this,name:"end",toEl:$,originalEvent:t}),this.save())))),this._nulling()},_nulling:function(){U("nulling",this),J=Z=$=Q=tt=nt=et=ot=ut=dt=mt=rt=lt=it=at=vt=bt=ct=st=jt.dragged=jt.ghost=jt.clone=jt.active=null,Ot.forEach(function(t){t.checked=!0}),Ot.length=ht=ft=0},handleEvent:function(t){switch(t.type){case"drop":case"dragend":this._onDrop(t);break;case"dragenter":case"dragover":Z&&(this._onDragOver(t),function(t){t.dataTransfer&&(t.dataTransfer.dropEffect="move");t.cancelable&&t.preventDefault()}(t));break;case"selectstart":t.preventDefault()}},toArray:function(){for(var t,e=[],n=this.el.children,o=0,i=n.length,r=this.options;o<i;o++)P(t=n[o],r.draggable,this.el,!1)&&e.push(t.getAttribute(r.dataIdAttr)||function(t){var e=t.tagName+t.className+t.src+t.href+t.textContent,n=e.length,o=0;for(;n--;)o+=e.charCodeAt(n);return o.toString(36)}(t));return e},sort:function(t,e){var n={},o=this.el;this.toArray().forEach(function(t,e){e=o.children[e];P(e,this.options.draggable,o,!1)&&(n[t]=e)},this),e&&this.captureAnimationState(),t.forEach(function(t){n[t]&&(o.removeChild(n[t]),o.appendChild(n[t]))}),e&&this.animateAll()},save:function(){var t=this.options.store;t&&t.set&&t.set(this)},closest:function(t,e){return P(t,e||this.options.draggable,this.el,!1)},option:function(t,e){var n=this.options;if(void 0===e)return n[t];var o=z.modifyOption(this,t,e);n[t]=void 0!==o?o:e,"group"===t&&Rt(n)},destroy:function(){U("destroy",this);var t=this.el;t[K]=null,f(t,"mousedown",this._onTapStart),f(t,"touchstart",this._onTapStart),f(t,"pointerdown",this._onTapStart),this.nativeDraggable&&(f(t,"dragover",this),f(t,"dragenter",this)),Array.prototype.forEach.call(t.querySelectorAll("[draggable]"),function(t){t.removeAttribute("draggable")}),this._onDrop(),this._disableDelayedDragEvents(),St.splice(St.indexOf(this.el),1),this.el=t=null},_hideClone:function(){ot||(U("hideClone",this),jt.eventCanceled||(R(nt,"display","none"),this.options.removeCloneOnHide&&nt.parentNode&&nt.parentNode.removeChild(nt),ot=!0))},_showClone:function(t){"clone"===t.lastPutMode?ot&&(U("showClone",this),jt.eventCanceled||(Z.parentNode!=J||this.options.group.revertClone?tt?J.insertBefore(nt,tt):J.appendChild(nt):J.insertBefore(nt,Z),this.options.group.revertClone&&this.animate(Z,nt),R(nt,"display",""),ot=!1)):this._hideClone()}},Mt&&h(document,"touchmove",function(t){(jt.active||Et)&&t.cancelable&&t.preventDefault()}),jt.utils={on:h,off:f,css:R,find:E,is:function(t,e){return!!P(t,e,t,!1)},extend:function(t,e){if(t&&e)for(var n in e)e.hasOwnProperty(n)&&(t[n]=e[n]);return t},throttle:_,closest:P,toggleClass:k,clone:C,index:j,nextTick:Wt,cancelNextTick:zt,detectDirection:kt,getChild:B,expando:K},jt.get=function(t){return t[K]},jt.mount=function(){for(var t=arguments.length,e=new Array(t),n=0;n<t;n++)e[n]=arguments[n];(e=e[0].constructor===Array?e[0]:e).forEach(function(t){if(!t.prototype||!t.prototype.constructor)throw"Sortable: Mounted plugin must be a constructor function, not ".concat({}.toString.call(t));t.utils&&(jt.utils=I(I({},jt.utils),t.utils)),z.mount(t)})},jt.create=function(t,e){return new jt(t,e)};var Gt,Ut,qt,Vt,Zt,$t,Qt=[],Jt=!(jt.version="1.15.3");function te(){Qt.forEach(function(t){clearInterval(t.pid)}),Qt=[]}function ee(){clearInterval($t)}var ne,oe=_(function(n,t,e,o){if(t.scroll){var i,r=(n.touches?n.touches[0]:n).clientX,a=(n.touches?n.touches[0]:n).clientY,l=t.scrollSensitivity,s=t.scrollSpeed,c=O(),u=!1;Ut!==e&&(Ut=e,te(),Gt=t.scroll,i=t.scrollFn,!0===Gt&&(Gt=M(e,!0)));var d=0,h=Gt;do{var f=h,p=X(f),g=p.top,m=p.bottom,v=p.left,b=p.right,y=p.width,w=p.height,E=void 0,D=void 0,S=f.scrollWidth,_=f.scrollHeight,C=R(f),T=f.scrollLeft,p=f.scrollTop,D=f===c?(E=y<S&&("auto"===C.overflowX||"scroll"===C.overflowX||"visible"===C.overflowX),w<_&&("auto"===C.overflowY||"scroll"===C.overflowY||"visible"===C.overflowY)):(E=y<S&&("auto"===C.overflowX||"scroll"===C.overflowX),w<_&&("auto"===C.overflowY||"scroll"===C.overflowY)),T=E&&(Math.abs(b-r)<=l&&T+y<S)-(Math.abs(v-r)<=l&&!!T),p=D&&(Math.abs(m-a)<=l&&p+w<_)-(Math.abs(g-a)<=l&&!!p);if(!Qt[d])for(var x=0;x<=d;x++)Qt[x]||(Qt[x]={});Qt[d].vx==T&&Qt[d].vy==p&&Qt[d].el===f||(Qt[d].el=f,Qt[d].vx=T,Qt[d].vy=p,clearInterval(Qt[d].pid),0==T&&0==p||(u=!0,Qt[d].pid=setInterval(function(){o&&0===this.layer&&jt.active._onTouchMove(Zt);var t=Qt[this.layer].vy?Qt[this.layer].vy*s:0,e=Qt[this.layer].vx?Qt[this.layer].vx*s:0;"function"==typeof i&&"continue"!==i.call(jt.dragged.parentNode[K],e,t,n,Zt,Qt[this.layer].el)||H(Qt[this.layer].el,e,t)}.bind({layer:d}),24))),d++}while(t.bubbleScroll&&h!==c&&(h=M(h,!1)));Jt=u}},30),c=function(t){var e=t.originalEvent,n=t.putSortable,o=t.dragEl,i=t.activeSortable,r=t.dispatchSortableEvent,a=t.hideGhostForTarget,t=t.unhideGhostForTarget;e&&(i=n||i,a(),e=e.changedTouches&&e.changedTouches.length?e.changedTouches[0]:e,e=document.elementFromPoint(e.clientX,e.clientY),t(),i&&!i.el.contains(e)&&(r("spill"),this.onSpill({dragEl:o,putSortable:n})))};function ie(){}function re(){}ie.prototype={startIndex:null,dragStart:function(t){t=t.oldDraggableIndex;this.startIndex=t},onSpill:function(t){var e=t.dragEl,n=t.putSortable;this.sortable.captureAnimationState(),n&&n.captureAnimationState();t=B(this.sortable.el,this.startIndex,this.options);t?this.sortable.el.insertBefore(e,t):this.sortable.el.appendChild(e),this.sortable.animateAll(),n&&n.animateAll()},drop:c},a(ie,{pluginName:"revertOnSpill"}),re.prototype={onSpill:function(t){var e=t.dragEl,t=t.putSortable||this.sortable;t.captureAnimationState(),e.parentNode&&e.parentNode.removeChild(e),t.animateAll()},drop:c},a(re,{pluginName:"removeOnSpill"});var ae,le,se,ce,ue,de=[],he=[],fe=!1,pe=!1,ge=!1;function me(n,o){he.forEach(function(t,e){e=o.children[t.sortableIndex+(n?Number(e):0)];e?o.insertBefore(t,e):o.appendChild(t)})}function ve(){de.forEach(function(t){t!==se&&t.parentNode&&t.parentNode.removeChild(t)})}return jt.mount(new function(){function t(){for(var t in this.defaults={scroll:!0,forceAutoScrollFallback:!1,scrollSensitivity:30,scrollSpeed:10,bubbleScroll:!0},this)"_"===t.charAt(0)&&"function"==typeof this[t]&&(this[t]=this[t].bind(this))}return t.prototype={dragStarted:function(t){t=t.originalEvent;this.sortable.nativeDraggable?h(document,"dragover",this._handleAutoScroll):this.options.supportPointer?h(document,"pointermove",this._handleFallbackAutoScroll):t.touches?h(document,"touchmove",this._handleFallbackAutoScroll):h(document,"mousemove",this._handleFallbackAutoScroll)},dragOverCompleted:function(t){t=t.originalEvent;this.options.dragOverBubble||t.rootEl||this._handleAutoScroll(t)},drop:function(){this.sortable.nativeDraggable?f(document,"dragover",this._handleAutoScroll):(f(document,"pointermove",this._handleFallbackAutoScroll),f(document,"touchmove",this._handleFallbackAutoScroll),f(document,"mousemove",this._handleFallbackAutoScroll)),ee(),te(),clearTimeout(m),m=void 0},nulling:function(){Zt=Ut=Gt=Jt=$t=qt=Vt=null,Qt.length=0},_handleFallbackAutoScroll:function(t){this._handleAutoScroll(t,!0)},_handleAutoScroll:function(e,n){var o,i=this,r=(e.touches?e.touches[0]:e).clientX,a=(e.touches?e.touches[0]:e).clientY,t=document.elementFromPoint(r,a);Zt=e,n||this.options.forceAutoScrollFallback||w||y||u?(oe(e,this.options,t,n),o=M(t,!0),!Jt||$t&&r===qt&&a===Vt||($t&&ee(),$t=setInterval(function(){var t=M(document.elementFromPoint(r,a),!0);t!==o&&(o=t,te()),oe(e,i.options,t,n)},10),qt=r,Vt=a)):this.options.bubbleScroll&&M(t,!0)!==O()?oe(e,this.options,M(t,!1),!1):te()}},a(t,{pluginName:"scroll",initializeByDefault:!0})}),jt.mount(re,ie),jt.mount(new function(){function t(){this.defaults={swapClass:"sortable-swap-highlight"}}return t.prototype={dragStart:function(t){t=t.dragEl;ne=t},dragOverValid:function(t){var e=t.completed,n=t.target,o=t.onMove,i=t.activeSortable,r=t.changed,a=t.cancel;i.options.swap&&(t=this.sortable.el,i=this.options,n&&n!==t&&(t=ne,ne=!1!==o(n)?(k(n,i.swapClass,!0),n):null,t&&t!==ne&&k(t,i.swapClass,!1)),r(),e(!0),a())},drop:function(t){var e,n,o=t.activeSortable,i=t.putSortable,r=t.dragEl,a=i||this.sortable,l=this.options;ne&&k(ne,l.swapClass,!1),ne&&(l.swap||i&&i.options.swap)&&r!==ne&&(a.captureAnimationState(),a!==o&&o.captureAnimationState(),n=ne,t=(e=r).parentNode,l=n.parentNode,t&&l&&!t.isEqualNode(n)&&!l.isEqualNode(e)&&(i=j(e),r=j(n),t.isEqualNode(l)&&i<r&&r++,t.insertBefore(n,t.children[i]),l.insertBefore(e,l.children[r])),a.animateAll(),a!==o&&o.animateAll())},nulling:function(){ne=null}},a(t,{pluginName:"swap",eventProperties:function(){return{swapItem:ne}}})}),jt.mount(new function(){function t(o){for(var t in this)"_"===t.charAt(0)&&"function"==typeof this[t]&&(this[t]=this[t].bind(this));o.options.avoidImplicitDeselect||(o.options.supportPointer?h(document,"pointerup",this._deselectMultiDrag):(h(document,"mouseup",this._deselectMultiDrag),h(document,"touchend",this._deselectMultiDrag))),h(document,"keydown",this._checkKeyDown),h(document,"keyup",this._checkKeyUp),this.defaults={selectedClass:"sortable-selected",multiDragKey:null,avoidImplicitDeselect:!1,setData:function(t,e){var n="";de.length&&le===o?de.forEach(function(t,e){n+=(e?", ":"")+t.textContent}):n=e.textContent,t.setData("Text",n)}}}return t.prototype={multiDragKeyDown:!1,isMultiDrag:!1,delayStartGlobal:function(t){t=t.dragEl;se=t},delayEnded:function(){this.isMultiDrag=~de.indexOf(se)},setupClone:function(t){var e=t.sortable,t=t.cancel;if(this.isMultiDrag){for(var n=0;n<de.length;n++)he.push(C(de[n])),he[n].sortableIndex=de[n].sortableIndex,he[n].draggable=!1,he[n].style["will-change"]="",k(he[n],this.options.selectedClass,!1),de[n]===se&&k(he[n],this.options.chosenClass,!1);e._hideClone(),t()}},clone:function(t){var e=t.sortable,n=t.rootEl,o=t.dispatchSortableEvent,t=t.cancel;this.isMultiDrag&&(this.options.removeCloneOnHide||de.length&&le===e&&(me(!0,n),o("clone"),t()))},showClone:function(t){var e=t.cloneNowShown,n=t.rootEl,t=t.cancel;this.isMultiDrag&&(me(!1,n),he.forEach(function(t){R(t,"display","")}),e(),ue=!1,t())},hideClone:function(t){var e=this,n=(t.sortable,t.cloneNowHidden),t=t.cancel;this.isMultiDrag&&(he.forEach(function(t){R(t,"display","none"),e.options.removeCloneOnHide&&t.parentNode&&t.parentNode.removeChild(t)}),n(),ue=!0,t())},dragStartGlobal:function(t){t.sortable;!this.isMultiDrag&&le&&le.multiDrag._deselectMultiDrag(),de.forEach(function(t){t.sortableIndex=j(t)}),de=de.sort(function(t,e){return t.sortableIndex-e.sortableIndex}),ge=!0},dragStarted:function(t){var e,n=this,t=t.sortable;this.isMultiDrag&&(this.options.sort&&(t.captureAnimationState(),this.options.animation&&(de.forEach(function(t){t!==se&&R(t,"position","absolute")}),e=X(se,!1,!0,!0),de.forEach(function(t){t!==se&&T(t,e)}),fe=pe=!0)),t.animateAll(function(){fe=pe=!1,n.options.animation&&de.forEach(function(t){x(t)}),n.options.sort&&ve()}))},dragOver:function(t){var e=t.target,n=t.completed,t=t.cancel;pe&&~de.indexOf(e)&&(n(!1),t())},revert:function(t){var n,o,e=t.fromSortable,i=t.rootEl,r=t.sortable,a=t.dragRect;1<de.length&&(de.forEach(function(t){r.addAnimationState({target:t,rect:pe?X(t):a}),x(t),t.fromRect=a,e.removeAnimationState(t)}),pe=!1,n=!this.options.removeCloneOnHide,o=i,de.forEach(function(t,e){e=o.children[t.sortableIndex+(n?Number(e):0)];e?o.insertBefore(t,e):o.appendChild(t)}))},dragOverCompleted:function(t){var e,n=t.sortable,o=t.isOwner,i=t.insertion,r=t.activeSortable,a=t.parentEl,l=t.putSortable,t=this.options;i&&(o&&r._hideClone(),fe=!1,t.animation&&1<de.length&&(pe||!o&&!r.options.sort&&!l)&&(e=X(se,!1,!0,!0),de.forEach(function(t){t!==se&&(T(t,e),a.appendChild(t))}),pe=!0),o||(pe||ve(),1<de.length?(o=ue,r._showClone(n),r.options.animation&&!ue&&o&&he.forEach(function(t){r.addAnimationState({target:t,rect:ce}),t.fromRect=ce,t.thisAnimationDuration=null})):r._showClone(n)))},dragOverAnimationCapture:function(t){var e=t.dragRect,n=t.isOwner,t=t.activeSortable;de.forEach(function(t){t.thisAnimationDuration=null}),t.options.animation&&!n&&t.multiDrag.isMultiDrag&&(ce=a({},e),e=b(se,!0),ce.top-=e.f,ce.left-=e.e)},dragOverAnimationComplete:function(){pe&&(pe=!1,ve())},drop:function(t){var e=t.originalEvent,n=t.rootEl,o=t.parentEl,i=t.sortable,r=t.dispatchSortableEvent,a=t.oldIndex,l=t.putSortable,s=l||this.sortable;if(e){var c,u,d,h=this.options,f=o.children;if(!ge)if(h.multiDragKey&&!this.multiDragKeyDown&&this._deselectMultiDrag(),k(se,h.selectedClass,!~de.indexOf(se)),~de.indexOf(se))de.splice(de.indexOf(se),1),ae=null,G({sortable:i,rootEl:n,name:"deselect",targetEl:se,originalEvent:e});else{if(de.push(se),G({sortable:i,rootEl:n,name:"select",targetEl:se,originalEvent:e}),e.shiftKey&&ae&&i.el.contains(ae)){var p=j(ae),t=j(se);if(~p&&~t&&p!==t)for(var g,m=p<t?(g=p,t):(g=t,p+1);g<m;g++)~de.indexOf(f[g])||(k(f[g],h.selectedClass,!0),de.push(f[g]),G({sortable:i,rootEl:n,name:"select",targetEl:f[g],originalEvent:e}))}else ae=se;le=s}ge&&this.isMultiDrag&&(pe=!1,(o[K].options.sort||o!==n)&&1<de.length&&(c=X(se),u=j(se,":not(."+this.options.selectedClass+")"),!fe&&h.animation&&(se.thisAnimationDuration=null),s.captureAnimationState(),fe||(h.animation&&(se.fromRect=c,de.forEach(function(t){var e;t.thisAnimationDuration=null,t!==se&&(e=pe?X(t):c,t.fromRect=e,s.addAnimationState({target:t,rect:e}))})),ve(),de.forEach(function(t){f[u]?o.insertBefore(t,f[u]):o.appendChild(t),u++}),a===j(se)&&(d=!1,de.forEach(function(t){t.sortableIndex!==j(t)&&(d=!0)}),d&&(r("update"),r("sort")))),de.forEach(function(t){x(t)}),s.animateAll()),le=s),(n===o||l&&"clone"!==l.lastPutMode)&&he.forEach(function(t){t.parentNode&&t.parentNode.removeChild(t)})}},nullingGlobal:function(){this.isMultiDrag=ge=!1,he.length=0},destroyGlobal:function(){this._deselectMultiDrag(),f(document,"pointerup",this._deselectMultiDrag),f(document,"mouseup",this._deselectMultiDrag),f(document,"touchend",this._deselectMultiDrag),f(document,"keydown",this._checkKeyDown),f(document,"keyup",this._checkKeyUp)},_deselectMultiDrag:function(t){if(!(void 0!==ge&&ge||le!==this.sortable||t&&P(t.target,this.options.draggable,this.sortable.el,!1)||t&&0!==t.button))for(;de.length;){var e=de[0];k(e,this.options.selectedClass,!1),de.shift(),G({sortable:this.sortable,rootEl:this.sortable.el,name:"deselect",targetEl:e,originalEvent:t})}},_checkKeyDown:function(t){t.key===this.options.multiDragKey&&(this.multiDragKeyDown=!0)},_checkKeyUp:function(t){t.key===this.options.multiDragKey&&(this.multiDragKeyDown=!1)}},a(t,{pluginName:"multiDrag",utils:{select:function(t){var e=t.parentNode[K];e&&e.options.multiDrag&&!~de.indexOf(t)&&(le&&le!==e&&(le.multiDrag._deselectMultiDrag(),le=e),k(t,e.options.selectedClass,!0),de.push(t))},deselect:function(t){var e=t.parentNode[K],n=de.indexOf(t);e&&e.options.multiDrag&&~n&&(k(t,e.options.selectedClass,!1),de.splice(n,1))}},eventProperties:function(){var n=this,o=[],i=[];return de.forEach(function(t){var e;o.push({multiDragElement:t,index:t.sortableIndex}),e=pe&&t!==se?-1:pe?j(t,":not(."+n.options.selectedClass+")"):j(t),i.push({multiDragElement:t,index:e})}),{items:r(de),clones:[].concat(he),oldIndicies:o,newIndicies:i}},optionListeners:{multiDragKey:function(t){return"ctrl"===(t=t.toLowerCase())?t="Control":1<t.length&&(t=t.charAt(0).toUpperCase()+t.substr(1)),t}}})}),jt});</script>
 <script>
-const PRESETS = {"presets": {"separate": {"parties": {"groupA": {"label": "Group A \u2014 Armaan & Usman (Grapevine)", "stops": [{"name": "DPM Office (Grapevine)", "addr": "520 E Northwest Hwy Ste 100, Grapevine, TX 76051", "lat": 32.9405059, "lng": -97.0722817, "kind": "home", "_id": "groupA_0"}, {"name": "Copperas Cove", "addr": "1001 East Highway 190, Copperas Cove, TX 76522", "lat": 31.1204224, "lng": -97.8931716, "kind": "store", "_id": "groupA_1"}, {"name": "Clear Creek (Killeen)", "addr": "2902 Clear Creek, Killeen, TX 76549", "lat": 31.1081186, "lng": -97.8010413, "kind": "store", "_id": "groupA_2"}, {"name": "West Stan (Killeen)", "addr": "1105 W. Stan Schlueter Loop, Killeen, TX 76549", "lat": 31.0800779, "lng": -97.7616618, "kind": "store", "_id": "groupA_3"}, {"name": "Fort Hood (Killeen)", "addr": "1029 S Fort Hood St, Killeen, TX 76541", "lat": 31.1117404, "lng": -97.7471337, "kind": "store", "_id": "groupA_4"}, {"name": "Rancier (Killeen)", "addr": "505 East Rancier, Killeen, TX 76541", "lat": 31.1252523, "lng": -97.7228155, "kind": "store", "_id": "groupA_5"}, {"name": "Stan (Killeen)", "addr": "3809 E. Stan Schlueter Loop, Killeen, TX 76542", "lat": 31.0719884, "lng": -97.7095775, "kind": "store", "_id": "groupA_6"}, {"name": "Harker Heights", "addr": "680 E Knights Way, Harker Heights, TX 76548", "lat": 31.0587236, "lng": -97.661126, "kind": "store", "_id": "groupA_7"}, {"name": "Belton", "addr": "206 N. IH-35 Belton, TX 76513", "lat": 31.0215065, "lng": -97.4769954, "kind": "store", "_id": "groupA_8"}, {"name": "Best Western Temple Inn & Suites", "addr": "602 N General Bruce Dr, Temple, TX 76504", "lat": 31.1086969, "lng": -97.3584341, "kind": "hotel", "_id": "groupA_9"}, {"name": "Temple 31st", "addr": "2110 S. 31st St Suite 120, Temple, TX 76504", "lat": 31.0801639, "lng": -97.3659744, "kind": "store", "_id": "groupA_10"}, {"name": "North Temple", "addr": "4405 N. General Bruce Drive, Temple, TX 76501", "lat": 31.1406888, "lng": -97.3278837, "kind": "store", "_id": "groupA_11"}, {"name": "Hewitt (Waco)", "addr": "1601 Hewitt Drive, Waco, TX 76712", "lat": 31.4813032, "lng": -97.2080858, "kind": "store", "_id": "groupA_12"}, {"name": "New Road (Waco)", "addr": "2401 S. New Road, Waco, TX 76711", "lat": 31.5082489, "lng": -97.144856, "kind": "store", "_id": "groupA_13"}, {"name": "Valley Mills (Waco)", "addr": "1210 N. Valley Mills Dr., Waco, TX 76710", "lat": 31.530439, "lng": -97.1886823, "kind": "store", "_id": "groupA_14"}, {"name": "Lakeshore (Waco)", "addr": "103 E. Loop 340, Waco, TX 76705", "lat": 31.603975, "lng": -97.107982, "kind": "store", "_id": "groupA_15"}, {"name": "DPM Office (Grapevine)", "addr": "520 E Northwest Hwy Ste 100, Grapevine, TX 76051", "lat": 32.9405059, "lng": -97.0722817, "kind": "home", "_id": "groupA_16"}], "overrides": {}, "dayStart": {"1": 480, "2": 480}, "hotelAddr": "602 N General Bruce Dr, Temple, TX 76504"}, "groupB": {"label": "Group B \u2014 Karim & Steve (Plano)", "stops": [{"name": "Plano Coit", "addr": "2009 Coit Rd, Plano, TX 75075", "lat": 33.0283818, "lng": -96.7707069, "kind": "home", "_id": "groupB_0"}, {"name": "Canton", "addr": "575 E State Highway 243, Canton, TX 75103", "lat": 32.5450543, "lng": -95.8557903, "kind": "store", "_id": "groupB_1"}, {"name": "Athens", "addr": "1004 East Tyler St, Athens, TX 75751", "lat": 32.2052538, "lng": -95.8383086, "kind": "store", "_id": "groupB_2"}, {"name": "Palestine", "addr": "2901 S. Loop 256, Palestine, TX 75801", "lat": 31.7340322, "lng": -95.6258271, "kind": "store", "_id": "groupB_3"}, {"name": "Jacksonville", "addr": "505 East Rusk St, Jacksonville, TX 75766", "lat": 31.964, "lng": -95.2669, "kind": "store", "_id": "groupB_4"}, {"name": "Crockett", "addr": "940 E Loop 304, Crockett, TX 75835", "lat": 31.3274505, "lng": -95.4397698, "kind": "store", "_id": "groupB_5"}, {"name": "Hampton", "addr": "5100 E End Blvd S, Marshall, TX 75672", "lat": 32.4977059, "lng": -94.3564667, "kind": "hotel", "_id": "groupB_6"}, {"name": "Waskom", "addr": "825 Spur 156, Waskom, TX 75692", "lat": 32.4697287, "lng": -94.0562723, "kind": "store", "_id": "groupB_7"}, {"name": "Eastman (Longview)", "addr": "3306 S. Eastman Rd, Longview, TX 75602", "lat": 32.4517169, "lng": -94.7078858, "kind": "store", "_id": "groupB_8"}, {"name": "Marshall (Longview)", "addr": "701 W. Marshall Ave, Longview, TX 75601", "lat": 32.5000234, "lng": -94.7499075, "kind": "store", "_id": "groupB_9"}, {"name": "Loop 281 (Longview)", "addr": "1623 W. Loop 281, Longview, TX 75604", "lat": 32.5270918, "lng": -94.7799441, "kind": "store", "_id": "groupB_10"}, {"name": "McCann (Longview)", "addr": "3511 McCann Rd, Longview, TX 75605", "lat": 32.5398472, "lng": -94.7548195, "kind": "store", "_id": "groupB_11"}, {"name": "Plano Coit", "addr": "2009 Coit Rd, Plano, TX 75075", "lat": 33.0283818, "lng": -96.7707069, "kind": "home", "_id": "groupB_12"}], "overrides": {}, "dayStart": {"1": 480, "2": 480}, "hotelAddr": "5100 E End Blvd S, Marshall, TX 75672"}}, "view": "all", "version": 2}, "shared": {"parties": {"groupA": {"label": "Group A \u2014 Armaan & Usman (Grapevine)", "stops": [{"name": "DPM Office (Grapevine)", "addr": "520 E Northwest Hwy Ste 100, Grapevine, TX 76051", "lat": 32.9405059, "lng": -97.0722817, "kind": "home", "_id": "groupA_0"}, {"name": "Copperas Cove", "addr": "1001 East Highway 190, Copperas Cove, TX 76522", "lat": 31.1204224, "lng": -97.8931716, "kind": "store", "_id": "groupA_1"}, {"name": "Clear Creek (Killeen)", "addr": "2902 Clear Creek, Killeen, TX 76549", "lat": 31.1081186, "lng": -97.8010413, "kind": "store", "_id": "groupA_2"}, {"name": "West Stan (Killeen)", "addr": "1105 W. Stan Schlueter Loop, Killeen, TX 76549", "lat": 31.0800779, "lng": -97.7616618, "kind": "store", "_id": "groupA_3"}, {"name": "Fort Hood (Killeen)", "addr": "1029 S Fort Hood St, Killeen, TX 76541", "lat": 31.1117404, "lng": -97.7471337, "kind": "store", "_id": "groupA_4"}, {"name": "Rancier (Killeen)", "addr": "505 East Rancier, Killeen, TX 76541", "lat": 31.1252523, "lng": -97.7228155, "kind": "store", "_id": "groupA_5"}, {"name": "Stan (Killeen)", "addr": "3809 E. Stan Schlueter Loop, Killeen, TX 76542", "lat": 31.0719884, "lng": -97.7095775, "kind": "store", "_id": "groupA_6"}, {"name": "Harker Heights", "addr": "680 E Knights Way, Harker Heights, TX 76548", "lat": 31.0587236, "lng": -97.661126, "kind": "store", "_id": "groupA_7"}, {"name": "Belton", "addr": "206 N. IH-35 Belton, TX 76513", "lat": 31.0215065, "lng": -97.4769954, "kind": "store", "_id": "groupA_8"}, {"name": "Hotel Corsicana", "addr": "623 Bryant's Way, Corsicana, TX 75109", "lat": 32.0718587, "lng": -96.4417145, "kind": "hotel", "_id": "groupA_9"}, {"name": "Temple 31st", "addr": "2110 S. 31st St Suite 120, Temple, TX 76504", "lat": 31.0801639, "lng": -97.3659744, "kind": "store", "_id": "groupA_10"}, {"name": "North Temple", "addr": "4405 N. General Bruce Drive, Temple, TX 76501", "lat": 31.1406888, "lng": -97.3278837, "kind": "store", "_id": "groupA_11"}, {"name": "Hewitt (Waco)", "addr": "1601 Hewitt Drive, Waco, TX 76712", "lat": 31.4813032, "lng": -97.2080858, "kind": "store", "_id": "groupA_12"}, {"name": "New Road (Waco)", "addr": "2401 S. New Road, Waco, TX 76711", "lat": 31.5082489, "lng": -97.144856, "kind": "store", "_id": "groupA_13"}, {"name": "Valley Mills (Waco)", "addr": "1210 N. Valley Mills Dr., Waco, TX 76710", "lat": 31.530439, "lng": -97.1886823, "kind": "store", "_id": "groupA_14"}, {"name": "Lakeshore (Waco)", "addr": "103 E. Loop 340, Waco, TX 76705", "lat": 31.603975, "lng": -97.107982, "kind": "store", "_id": "groupA_15"}, {"name": "DPM Office (Grapevine)", "addr": "520 E Northwest Hwy Ste 100, Grapevine, TX 76051", "lat": 32.9405059, "lng": -97.0722817, "kind": "home", "_id": "groupA_16"}], "overrides": {}, "dayStart": {"1": 480, "2": 480}, "hotelAddr": "623 Bryant's Way, Corsicana, TX 75109"}, "groupB": {"label": "Group B \u2014 Karim & Steve (Plano)", "stops": [{"name": "Plano Coit", "addr": "2009 Coit Rd, Plano, TX 75075", "lat": 33.0283818, "lng": -96.7707069, "kind": "home", "_id": "groupB_0"}, {"name": "Canton", "addr": "575 E State Highway 243, Canton, TX 75103", "lat": 32.5450543, "lng": -95.8557903, "kind": "store", "_id": "groupB_1"}, {"name": "Athens", "addr": "1004 East Tyler St, Athens, TX 75751", "lat": 32.2052538, "lng": -95.8383086, "kind": "store", "_id": "groupB_2"}, {"name": "Palestine", "addr": "2901 S. Loop 256, Palestine, TX 75801", "lat": 31.7340322, "lng": -95.6258271, "kind": "store", "_id": "groupB_3"}, {"name": "Jacksonville", "addr": "505 East Rusk St, Jacksonville, TX 75766", "lat": 31.964, "lng": -95.2669, "kind": "store", "_id": "groupB_4"}, {"name": "Crockett", "addr": "940 E Loop 304, Crockett, TX 75835", "lat": 31.3274505, "lng": -95.4397698, "kind": "store", "_id": "groupB_5"}, {"name": "Hotel Corsicana", "addr": "623 Bryant's Way, Corsicana, TX 75109", "lat": 32.0718587, "lng": -96.4417145, "kind": "hotel", "_id": "groupB_6"}, {"name": "Waskom", "addr": "825 Spur 156, Waskom, TX 75692", "lat": 32.4697287, "lng": -94.0562723, "kind": "store", "_id": "groupB_7"}, {"name": "Eastman (Longview)", "addr": "3306 S. Eastman Rd, Longview, TX 75602", "lat": 32.4517169, "lng": -94.7078858, "kind": "store", "_id": "groupB_8"}, {"name": "Marshall (Longview)", "addr": "701 W. Marshall Ave, Longview, TX 75601", "lat": 32.5000234, "lng": -94.7499075, "kind": "store", "_id": "groupB_9"}, {"name": "Loop 281 (Longview)", "addr": "1623 W. Loop 281, Longview, TX 75604", "lat": 32.5270918, "lng": -94.7799441, "kind": "store", "_id": "groupB_10"}, {"name": "McCann (Longview)", "addr": "3511 McCann Rd, Longview, TX 75605", "lat": 32.5398472, "lng": -94.7548195, "kind": "store", "_id": "groupB_11"}, {"name": "Plano Coit", "addr": "2009 Coit Rd, Plano, TX 75075", "lat": 33.0283818, "lng": -96.7707069, "kind": "home", "_id": "groupB_12"}], "overrides": {}, "dayStart": {"1": 480, "2": 480}, "hotelAddr": "623 Bryant's Way, Corsicana, TX 75109"}}, "view": "all", "version": 2}}, "sharedHotelAddr": "623 Bryant's Way, Corsicana, TX 75109", "sharedHotel": {"name": "Hotel Corsicana", "addr": "623 Bryant's Way, Corsicana, TX 75109", "lat": 32.0718587, "lng": -96.4417145}};
-const VISIT_MIN = 30;
-const DEFAULT_DAY_START = '8:00 AM';
-const COLORS = {a1:'#d64545',a2:'#e88fb0',b1:'#3b6fd4',b2:'#7fc0e8'};
-const KIND_COLOR = {home:'#1f9d55',hotel:'#e5b53a'};
-const STORAGE_KEY = 'storeSched.v6';
+/* ==========================================================================
+   DPM ROADTRIP — planner core
+   Data comes live from the same FindMi endpoint the directory app uses.
+   Nothing about the trip itself is hardcoded.
+   ========================================================================== */
+"use strict";
 
-// ---------- state ----------
-// STATE = { plan:'separate'|'shared', dirty:bool, view, version, parties{gk:{...}}, sharedHotelAddr }
-// stop identity for overrides survives reorder via a stable _id on each stop.
+const API_URL   = "https://alignment-api-khaki.vercel.app/api/dpm-alignment";
+const OSRM      = "https://router.project-osrm.org";
+const NOMINATIM = "https://nominatim.openstreetmap.org/search";
+
+const KEY_PLAN = "dpmRoadtrip.plan.v3";
+const KEY_GEO  = "dpmRoadtrip.geo.v1";
+const KEY_LEG  = "dpmRoadtrip.legs.v1";
+
+/* Sensible opening position: the Grapevine office. Editable on every group. */
+const DEFAULT_START = {
+  name: "DPM Office (Grapevine)",
+  addr: "520 E Northwest Hwy Ste 100, Grapevine, TX 76051",
+  lat: 32.9405059, lng: -97.0722817
+};
+
+const GROUP_NAMES  = ["Group A", "Group B", "Group C"];
+const GROUP_COLORS = ["#0b6bcb", "#b4325f", "#0f7a5a"];
+
+/* ---------- live FindMi caches ---------- */
+let DIRECTORS = {}, COACHES = {}, STORES = {};
+let dataReady = false;
+
+/* ---------- plan state ---------- */
 let STATE = null;
+let uid = 1;
+const nid = p => `${p}_${Date.now().toString(36)}_${(uid++).toString(36)}`;
 
-function stateFromPreset(planKey){
-  const p = PRESETS.presets[planKey] || PRESETS.presets.separate;
-  const s = JSON.parse(JSON.stringify(p));   // {parties, view, version}
-  s.plan = planKey;
-  s.dirty = false;
-  s.sharedHotelAddr = PRESETS.sharedHotelAddr;
-  s.visitMin = 45;   // global visit duration for ALL stores (45 default, toggle to 30)
-  if(!s.view) s.view='all';
-  for(const gk of ['groupA','groupB']){
-    ensureLunch(s.parties[gk], gk);
+/* ==========================================================================
+   SMALL UTILITIES
+   ========================================================================== */
+const $  = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = s => String(s == null ? "" : s)
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+
+function debounce(fn, ms) {
+  let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+}
+
+let toastTimer = null;
+function toast(msg, bad) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.className = "toast on" + (bad ? " bad" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = "toast" + (bad ? " bad" : ""); }, 2600);
+}
+
+function setConn(kind, text) {
+  const el = $("#conn");
+  el.className = "conn " + (kind ? "is-" + kind : "");
+  $("#connText").textContent = text;
+}
+
+/* --- time --- */
+function parseTime(str) {
+  if (str == null) return null;
+  let s = String(str).trim().toUpperCase().replace(/\./g, "");
+  const m = s.match(/^(\d{1,2}):?(\d{2})?\s*(AM|PM)?$/);
+  if (!m) return null;
+  let h = parseInt(m[1], 10);
+  const min = m[2] ? parseInt(m[2], 10) : 0;
+  const ap = m[3];
+  if (min > 59 || h > 23) return null;
+  if (ap === "PM" && h < 12) h += 12;
+  if (ap === "AM" && h === 12) h = 0;
+  if (!ap && h < 7) h += 12;          // "3:30" reads as afternoon on a workday
+  return h * 60 + min;
+}
+function fmtTime(mins) {
+  let m = Math.round(mins); m = ((m % 1440) + 1440) % 1440;
+  const h = Math.floor(m / 60), mm = m % 60;
+  const ap = h >= 12 ? "PM" : "AM";
+  let h12 = h % 12; if (h12 === 0) h12 = 12;
+  return `${h12}:${String(mm).padStart(2, "0")} ${ap}`;
+}
+function fmtDur(mins) {
+  if (mins == null) return "—";
+  const m = Math.round(mins);
+  const h = Math.floor(m / 60), mm = m % 60;
+  return h > 0 ? `${h}h ${String(mm).padStart(2, "0")}m` : `${mm}m`;
+}
+
+/* --- geometry --- */
+function haversineMi(a, b) {
+  const R = 3958.8, toR = x => x * Math.PI / 180;
+  const dLat = toR(b.lat - a.lat), dLng = toR(b.lng - a.lng);
+  const s = Math.sin(dLat / 2) ** 2 +
+            Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.asin(Math.sqrt(s));
+}
+/* Straight-line miles padded for real roads, at a blended 52 mph. */
+function estimateMin(a, b) {
+  const mi = haversineMi(a, b) * 1.22;
+  return Math.max(2, (mi / 52) * 60);
+}
+const hasGeo = p => p && typeof p.lat === "number" && typeof p.lng === "number" &&
+                    isFinite(p.lat) && isFinite(p.lng);
+
+/* ==========================================================================
+   PERSISTENCE
+   ========================================================================== */
+function lsGet(k, fallback) {
+  try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fallback; }
+  catch (e) { return fallback; }
+}
+function lsSet(k, v) {
+  try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* quota / private mode */ }
+}
+
+const GEO_CACHE = lsGet(KEY_GEO, {});
+const LEG_CACHE = lsGet(KEY_LEG, {});
+
+const saveGeo = debounce(() => lsSet(KEY_GEO, GEO_CACHE), 900);
+const saveLegs = debounce(() => {
+  const keys = Object.keys(LEG_CACHE);
+  if (keys.length > 6000) keys.slice(0, keys.length - 5000).forEach(k => delete LEG_CACHE[k]);
+  lsSet(KEY_LEG, LEG_CACHE);
+}, 1200);
+const savePlan = debounce(() => lsSet(KEY_PLAN, STATE), 500);
+
+/* ==========================================================================
+   PLAN MODEL
+   ========================================================================== */
+function newAnchor(src) {
+  return src
+    ? { name: src.name || "", addr: src.addr || "", lat: src.lat ?? null, lng: src.lng ?? null }
+    : { name: "", addr: "", lat: null, lng: null };
+}
+function newDay(startMin) {
+  return { id: nid("d"), startMin: startMin == null ? 480 : startMin, hotel: null, stops: [] };
+}
+function newGroup(i) {
+  return {
+    id: nid("g"),
+    name: GROUP_NAMES[i] || `Group ${i + 1}`,
+    start: newAnchor(DEFAULT_START),
+    end: null,                       // null means "finish back at the start"
+    days: [newDay(480), newDay(480)],
+    overrides: {}
+  };
+}
+function freshState() {
+  return {
+    v: 3,
+    visitMin: 45,
+    maxDayHours: 10,
+    groupCount: 2,
+    pool: [],
+    groups: [newGroup(0), newGroup(1), newGroup(2)]
+  };
+}
+
+/* Rebuild a loaded plan so a partial or older file can't leave holes. */
+function normalizeState(s) {
+  if (!s || typeof s !== "object") return freshState();
+  const out = freshState();
+  out.visitMin    = clamp(Number(s.visitMin) || 45, 5, 240);
+  out.maxDayHours = clamp(Number(s.maxDayHours) || 10, 4, 18);
+  out.groupCount  = clamp(Number(s.groupCount) || 2, 1, 3);
+  out.pool        = Array.isArray(s.pool) ? s.pool.map(fixStop).filter(Boolean) : [];
+
+  if (Array.isArray(s.groups)) {
+    s.groups.slice(0, 3).forEach((g, i) => {
+      if (!g) return;
+      const t = out.groups[i];
+      t.id    = g.id || t.id;
+      t.name  = g.name || t.name;
+      t.start = newAnchor(g.start || DEFAULT_START);
+      t.end   = g.end ? newAnchor(g.end) : null;
+      t.overrides = (g.overrides && typeof g.overrides === "object") ? g.overrides : {};
+      const days = Array.isArray(g.days) ? g.days : [];
+      t.days = days.length
+        ? days.map(d => ({
+            id: d.id || nid("d"),
+            startMin: Number.isFinite(d.startMin) ? d.startMin : 480,
+            hotel: d.hotel ? newAnchor(d.hotel) : null,
+            stops: Array.isArray(d.stops) ? d.stops.map(fixStop).filter(Boolean) : []
+          }))
+        : [newDay(480), newDay(480)];
+    });
   }
+  return out;
+}
+function fixStop(st) {
+  if (!st || typeof st !== "object") return null;
+  return {
+    _id: st._id || nid("s"),
+    kind: st.kind === "lunch" ? "lunch" : "store",
+    storeId: st.storeId || null,
+    name: st.name || "Untitled stop",
+    addr: st.addr || "",
+    lat: typeof st.lat === "number" ? st.lat : null,
+    lng: typeof st.lng === "number" ? st.lng : null
+  };
+}
+
+/* --- reading across the plan --- */
+const activeGroups = () => STATE.groups.slice(0, STATE.groupCount);
+function allPlacedStops() {
+  const out = [];
+  activeGroups().forEach((g, gi) =>
+    g.days.forEach((d, di) => d.stops.forEach(st => out.push({ st, g, gi, d, di }))));
+  return out;
+}
+function placedStoreIds() {
+  const s = new Set();
+  allPlacedStops().forEach(x => { if (x.st.storeId) s.add(x.st.storeId); });
+  STATE.pool.forEach(st => { if (st.storeId) s.add(st.storeId); });
   return s;
 }
-// Insert one 30-min lunch break at the mid-point of Day 1 (before the hotel),
-// if the party doesn't already have one. It's a normal draggable stop (kind:'lunch').
-function ensureLunch(P, gk){
-  if(P.stops.some(st=>st.kind==='lunch')) return;
-  const h = P.stops.findIndex(st=>st.kind==='hotel');
-  const day1End = h<0 ? P.stops.length : h; // hotel index (exclusive of hotel)
-  // day-1 store indices are 1..day1End-1 (0 is home). Pick the middle store.
-  const firstStore=1, lastStore=day1End-1;
-  if(lastStore < firstStore) return;
-  const midStore = Math.floor((firstStore+lastStore)/2);
-  // place lunch AFTER the mid store
-  const insertAt = midStore+1;
-  const anchor = P.stops[midStore]; // co-locate lunch at the mid store's coordinates
-  const lunch = {
-    name:'Lunch break', addr:'30-minute lunch',
-    lat:anchor.lat, lng:anchor.lng, kind:'lunch',
-    _id: gk+'_lunch'
+function findStop(stopId) {
+  for (const g of activeGroups())
+    for (const d of g.days) {
+      const i = d.stops.findIndex(s => s._id === stopId);
+      if (i >= 0) return { g, d, i, st: d.stops[i] };
+    }
+  const pi = STATE.pool.findIndex(s => s._id === stopId);
+  if (pi >= 0) return { pool: true, i: pi, st: STATE.pool[pi] };
+  return null;
+}
+function groupById(id) { return STATE.groups.find(g => g.id === id) || null; }
+function dayById(id) {
+  for (const g of STATE.groups) { const d = g.days.find(x => x.id === id); if (d) return { g, d }; }
+  return null;
+}
+
+/* ==========================================================================
+   FINDMI DATA
+   ========================================================================== */
+async function loadFindMi(silent) {
+  if (!silent) setConn("busy", "Loading FindMi…");
+  try {
+    const bust = (API_URL.includes("?") ? "&" : "?") + "_=" + Date.now();
+    const res = await fetch(API_URL + bust, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+
+    DIRECTORS = data.directors   || {};
+    COACHES   = data.areaCoaches || {};
+    STORES    = data.restaurants || {};
+    dataReady = true;
+
+    setConn("live", `FindMi · ${Object.keys(STORES).length} stores`);
+    buildFilters();
+    renderLibrary();
+    return true;
+  } catch (err) {
+    console.error("FindMi load failed:", err);
+    setConn("down", "FindMi unreachable");
+    $("#libSub").textContent = "Couldn't reach FindMi. Check your connection, then Refresh data.";
+    $("#libList").innerHTML =
+      `<div class="lib-empty">No stores loaded.<br>The FindMi API didn't answer.<br>
+       <button class="btn sm" style="margin-top:10px" onclick="loadFindMi()">Try again</button></div>`;
+    return false;
+  }
+}
+
+/* Coach ids on a store, tolerating the legacy single-value field. */
+function coachIdsOf(rest) {
+  if (!rest) return [];
+  let ids = [];
+  if (Array.isArray(rest.assignedAreaCoachIds)) ids = rest.assignedAreaCoachIds.slice();
+  else if (rest.assignedAreaCoachIds && typeof rest.assignedAreaCoachIds === "object")
+    ids = Object.values(rest.assignedAreaCoachIds);
+  else if (rest.assignedAreaCoachId) ids = [rest.assignedAreaCoachId];
+  return ids.filter((id, i) => id && ids.indexOf(id) === i);
+}
+function directorIdOf(rest) {
+  if (!rest) return "";
+  if (rest.assignedDirectorId) return rest.assignedDirectorId;
+  const c = coachIdsOf(rest).map(id => COACHES[id]).find(c => c && c.assignedDirectorId);
+  return c ? c.assignedDirectorId : "";
+}
+function coachNamesOf(rest) {
+  return coachIdsOf(rest).map(id => COACHES[id] && COACHES[id].name).filter(Boolean);
+}
+function storeLatLng(rest) {
+  const la = parseFloat(rest.latitude), ln = parseFloat(rest.longitude);
+  return (isFinite(la) && isFinite(ln) && (la !== 0 || ln !== 0)) ? { lat: la, lng: ln } : null;
+}
+function storeLabel(rest) {
+  const n = (rest.storeName || "").trim();
+  const num = (rest.storeNumber || "").trim();
+  if (n && num && !n.includes(num.replace(/^#/, ""))) return `${n} (${num})`;
+  return n || num || "Unnamed store";
+}
+/* Stop object built from a FindMi store record. */
+function stopFromStore(id) {
+  const r = STORES[id]; if (!r) return null;
+  const ll = storeLatLng(r);
+  return {
+    _id: nid("s"), kind: "store", storeId: id,
+    name: storeLabel(r), addr: (r.address || "").trim(),
+    lat: ll ? ll.lat : null, lng: ll ? ll.lng : null
   };
-  P.stops.splice(insertAt,0,lunch);
-}
-function freshState(){
-  // Default plan = separate hotels (the reviewed & approved arrangement).
-  return stateFromPreset('separate');
-}
-function markDirty(){ if(STATE && !STATE.dirty){ STATE.dirty=true; } }
-
-function save(){
-  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE)); flashSaved(); }
-  catch(e){ /* storage may be unavailable */ }
-}
-function load(){
-  try{
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if(!raw) return null;
-    const s = JSON.parse(raw);
-    if(!s || !s.parties) return null;
-    if(!s.plan) s.plan='separate';
-    if(s.dirty===undefined) s.dirty=false;
-    if(!s.sharedHotelAddr) s.sharedHotelAddr=PRESETS.sharedHotelAddr;
-    // back-compat: make sure durations + lunch exist
-    if(typeof s.visitMin!=='number') s.visitMin=45;
-    return s;
-  }catch(e){ return null; }
-}
-let savedTimer=null;
-function flashSaved(){
-  const el=document.getElementById('saveState'); if(!el) return;
-  el.textContent='Saved'; el.style.color='var(--home)';
-  clearTimeout(savedTimer);
-  savedTimer=setTimeout(()=>{el.textContent='Auto-saved locally';el.style.color='';},1200);
 }
 
-// ---------- time helpers ----------
-function parseTime(str){
-  if(str==null) return null;
-  str = String(str).trim().toUpperCase().replace(/\./g,'');
-  let m = str.match(/^(\d{1,2}):?(\d{2})?\s*(AM|PM)?$/);
-  if(!m) return null;
-  let h = parseInt(m[1],10), min = m[2]?parseInt(m[2],10):0, ap = m[3];
-  if(min>59||h>23) return null;
-  if(ap==='PM' && h<12) h+=12;
-  if(ap==='AM' && h===12) h=0;
-  if(!ap && h<7) h+=12;
-  return h*60+min;
-}
-function fmt(mins){
-  mins=Math.round(mins); mins=((mins%1440)+1440)%1440;
-  let h=Math.floor(mins/60), m=mins%60, ap=h>=12?'PM':'AM';
-  let h12=h%12; if(h12===0)h12=12;
-  return h12+':'+String(m).padStart(2,'0')+' '+ap;
-}
-function fmtDur(mins){
-  if(mins==null) return '—';
-  let h=Math.floor(mins/60), m=Math.round(mins%60);
-  return h>0 ? (h+':'+String(m).padStart(2,'0')) : (m+' min');
+/* ==========================================================================
+   GEOCODING — Nominatim, throttled to its 1 req/sec policy, cached forever
+   ========================================================================== */
+const geoKey = a => (a || "").trim().toLowerCase().replace(/\s+/g, " ");
+let geoQueue = Promise.resolve();
+
+function geocode(addr) {
+  const k = geoKey(addr);
+  if (!k) return Promise.resolve(null);
+  if (GEO_CACHE[k]) return Promise.resolve(GEO_CACHE[k]);
+
+  geoQueue = geoQueue.then(async () => {
+    if (GEO_CACHE[k]) return GEO_CACHE[k];
+    try {
+      const url = `${NOMINATIM}?format=json&limit=1&countrycodes=us&q=${encodeURIComponent(addr)}`;
+      const res = await fetch(url, { headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error("geocode " + res.status);
+      const j = await res.json();
+      if (j && j[0]) {
+        const hit = { lat: parseFloat(j[0].lat), lng: parseFloat(j[0].lon) };
+        GEO_CACHE[k] = hit; saveGeo();
+        return hit;
+      }
+      return null;
+    } catch (e) { console.warn("Geocode failed:", addr, e); return null; }
+    finally { await new Promise(r => setTimeout(r, 1100)); }   // stay inside the rate limit
+  });
+  return geoQueue;
 }
 
-// ---------- geometry / routing ----------
-const driveCache = {}; // "lat,lng|lat,lng" -> minutes
-function legKey(a,b){ return a.lat+','+a.lng+'|'+b.lat+','+b.lng; }
-function haversineMin(a,b){
-  const R=3959,toR=x=>x*Math.PI/180;
-  const dLat=toR(b.lat-a.lat),dLng=toR(b.lng-a.lng);
-  const s=Math.sin(dLat/2)**2+Math.cos(toR(a.lat))*Math.cos(toR(b.lat))*Math.sin(dLng/2)**2;
-  return (R*2*Math.asin(Math.sqrt(s))/45)*60;
-}
-async function osrmRoute(a,b){
-  const url=`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
-  const r=await fetch(url); if(!r.ok) throw new Error('osrm '+r.status);
-  const j=await r.json();
-  if(!j.routes||!j.routes[0]) throw new Error('no route');
-  return {min:j.routes[0].duration/60, coords:j.routes[0].geometry.coordinates.map(c=>[c[1],c[0]])};
-}
-function driveMin(a,b){
-  const k=legKey(a,b);
-  if(driveCache[k]!=null) return driveCache[k];
-  return haversineMin(a,b); // fallback until OSRM fills cache
+/* Fill in coordinates for any staged/placed stop that arrived without them. */
+async function geocodeMissing() {
+  const targets = [...STATE.pool, ...allPlacedStops().map(x => x.st)]
+    .filter(s => !hasGeo(s) && s.addr);
+  if (!targets.length) return 0;
+
+  let done = 0;
+  setConn("busy", `Finding ${targets.length} address${targets.length > 1 ? "es" : ""}…`);
+  for (const st of targets) {
+    const hit = await geocode(st.addr);
+    if (hit) { st.lat = hit.lat; st.lng = hit.lng; done++; }
+  }
+  setConn(dataReady ? "live" : "down",
+          dataReady ? `FindMi · ${Object.keys(STORES).length} stores` : "FindMi unreachable");
+  if (done) { savePlan(); }
+  return done;
 }
 
-// ---------- day split: hotel index divides day1/day2 ----------
-function hotelIndex(stops){ return stops.findIndex(s=>s.kind==='hotel'); }
-function dayOfIndex(stops,i){
-  const h=hotelIndex(stops);
-  if(h<0) return 1;
-  return i<=h ? 1 : 2; // hotel row itself belongs to day 1 (arrival), day 2 starts after
+/* ==========================================================================
+   ROUTING — real road times from OSRM, straight-line estimate as the fallback
+   ========================================================================== */
+const ptKey = p => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
+const legKey = (a, b) => `${ptKey(a)}|${ptKey(b)}`;
+
+/* Minutes for one leg: cached road time if we have it, estimate otherwise. */
+function legMin(a, b) {
+  if (!hasGeo(a) || !hasGeo(b)) return null;
+  const k = legKey(a, b);
+  if (LEG_CACHE[k] != null) return LEG_CACHE[k];
+  return estimateMin(a, b);
+}
+const legIsReal = (a, b) => hasGeo(a) && hasGeo(b) && LEG_CACHE[legKey(a, b)] != null;
+
+/* One OSRM call walks a whole day: per-leg durations plus the drawn line. */
+async function routeThrough(points) {
+  if (points.length < 2) return null;
+  const coords = points.map(p => `${p.lng},${p.lat}`).join(";");
+  const url = `${OSRM}/route/v1/driving/${coords}?overview=full&geometries=geojson&annotations=duration`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("OSRM route " + res.status);
+  const j = await res.json();
+  if (!j.routes || !j.routes[0]) throw new Error("no route");
+  const r = j.routes[0];
+  const legs = (r.legs || []).map(l => l.duration / 60);
+  legs.forEach((min, i) => { LEG_CACHE[legKey(points[i], points[i + 1])] = min; });
+  saveLegs();
+  return { legs, line: r.geometry.coordinates.map(c => [c[1], c[0]]) };
 }
 
-// ---------- schedule compute ----------
-// Walk the whole party list. Day 1 clock starts at dayStart[1]; when we cross the hotel,
-// Day 2 clock starts fresh at dayStart[2] on the first stop after the hotel.
-// Overrides pin a stop (by _id); only later stops in that same day reflow; earlier stay.
-function computeParty(P){
-  const stops=P.stops, n=stops.length, h=hotelIndex(stops);
-  const out=[];
-  let prev=null, prevDay=1;
-  for(let i=0;i<n;i++){
-    const s=stops[i];
-    const day = h<0?1:(i<=h?1:2);
-    // A lunch break is a pause in place: no travel time into or out of it.
-    const isBreak = s.kind==='lunch';
-    const prevWasBreak = prev && prev.kind==='lunch';
-    const dm = (prev && day===prevDay && !isBreak && !prevWasBreak) ? driveMin(prev,s) : 0;
-    let earliest;
-    if(i===0 || day!==prevDay){
-      earliest = P.dayStart[day];
-    } else {
-      earliest = out[i-1].depart + dm;
+/* Full duration matrix for optimizing. Falls back to straight-line estimates. */
+async function durationMatrix(points) {
+  const n = points.length;
+  const est = () => points.map(a => points.map(b => (a === b ? 0 : estimateMin(a, b))));
+  if (n < 2) return [[0]];
+  if (n > 90) return est();
+  try {
+    const coords = points.map(p => `${p.lng},${p.lat}`).join(";");
+    const res = await fetch(`${OSRM}/table/v1/driving/${coords}?annotations=duration`);
+    if (!res.ok) throw new Error("OSRM table " + res.status);
+    const j = await res.json();
+    if (!j.durations) throw new Error("no matrix");
+    const M = j.durations.map((row, i) =>
+      row.map((v, k) => (v == null ? estimateMin(points[i], points[k]) : v / 60)));
+    for (let i = 0; i < n; i++)
+      for (let k = 0; k < n; k++)
+        if (i !== k) LEG_CACHE[legKey(points[i], points[k])] = M[i][k];
+    saveLegs();
+    return M;
+  } catch (e) {
+    console.warn("Matrix fell back to estimates:", e);
+    return est();
+  }
+}
+
+/* ==========================================================================
+   ROUTE OPTIMIZATION
+   An open path with both ends fixed: leave the start, hit every stop once,
+   finish at the end. Nearest-neighbour seed, then 2-opt and Or-opt passes.
+   ========================================================================== */
+
+/* Reorder `stops` to shorten start → stops → end. M covers [start, ...stops, end]. */
+function optimizePath(stops, M) {
+  const n = stops.length;
+  if (n < 2) return stops.slice();
+
+  const S = 0, E = n + 1;               // matrix indices of the fixed endpoints
+  const cost = (a, b) => M[a][b];
+
+  /* --- nearest neighbour --- */
+  const unused = new Set();
+  for (let i = 1; i <= n; i++) unused.add(i);
+  let order = [], cur = S;
+  while (unused.size) {
+    let best = null, bestD = Infinity;
+    for (const i of unused) {
+      const d = cost(cur, i);
+      if (d < bestD) { bestD = d; best = i; }
     }
-    const ov = P.overrides[s._id];
-    let arrive, pinned=false, conflict=false;
-    if(ov!=null){
-      arrive=ov; pinned=true;
-      if(i>0 && day===prevDay && arrive < earliest-0.5) conflict=true;
-    } else {
-      arrive = earliest;
+    order.push(best); unused.delete(best); cur = best;
+  }
+
+  const pathCost = o => {
+    let t = cost(S, o[0]);
+    for (let i = 0; i < o.length - 1; i++) t += cost(o[i], o[i + 1]);
+    return t + cost(o[o.length - 1], E);
+  };
+  const at = (o, i) => (i < 0 ? S : i >= o.length ? E : o[i]);
+
+  /* --- 2-opt: reverse a run when the crossing untangles --- */
+  let improved = true, guard = 0;
+  while (improved && guard++ < 60) {
+    improved = false;
+    for (let i = 0; i < order.length - 1; i++) {
+      for (let k = i + 1; k < order.length; k++) {
+        const a = at(order, i - 1), b = order[i];
+        const c = order[k], d = at(order, k + 1);
+        const delta = (cost(a, c) + cost(b, d)) - (cost(a, b) + cost(c, d));
+        if (delta < -0.01) {
+          const seg = order.slice(i, k + 1).reverse();
+          order = order.slice(0, i).concat(seg, order.slice(k + 1));
+          improved = true;
+        }
+      }
     }
-    const dur = s.kind==='store' ? (STATE.visitMin||45) : (s.kind==='lunch' ? 30 : 0);
-    const depart=arrive+dur;
-    out.push({arrive,depart,dur,pinned,conflict,drive:(day===prevDay && !isBreak && !prevWasBreak?dm:null),earliest,day});
-    prev=s; prevDay=day;
+  }
+
+  /* --- Or-opt: relocate runs of 1–3 stops somewhere better --- */
+  improved = true; guard = 0;
+  while (improved && guard++ < 40) {
+    improved = false;
+    for (let len = 1; len <= 3 && !improved; len++) {
+      for (let i = 0; i + len <= order.length && !improved; i++) {
+        const seg = order.slice(i, i + len);
+        const rest = order.slice(0, i).concat(order.slice(i + len));
+        const base = pathCost(order);
+        for (let j = 0; j <= rest.length; j++) {
+          if (j === i) continue;
+          const cand = rest.slice(0, j).concat(seg, rest.slice(j));
+          if (pathCost(cand) < base - 0.01) { order = cand; improved = true; break; }
+        }
+      }
+    }
+  }
+  return order.map(i => stops[i - 1]);
+}
+
+/* Split an ordered run of stops into D contiguous days, levelling the load.
+   DP over cut points, minimising the longest day. */
+function partitionDays(loads, D) {
+  const n = loads.length;
+  if (D <= 1 || n === 0) return [loads.map((_, i) => i)];
+  if (n <= D) return Array.from({ length: D }, (_, d) => (d < n ? [d] : []));
+
+  const pre = [0];
+  for (let i = 0; i < n; i++) pre.push(pre[i] + loads[i]);
+  const chunk = (a, b) => pre[b] - pre[a];                 // stops [a, b)
+
+  const dp   = Array.from({ length: D + 1 }, () => new Array(n + 1).fill(Infinity));
+  const cut  = Array.from({ length: D + 1 }, () => new Array(n + 1).fill(0));
+  dp[0][0] = 0;
+  for (let d = 1; d <= D; d++) {
+    for (let i = 1; i <= n; i++) {
+      for (let j = d - 1; j < i; j++) {
+        if (dp[d - 1][j] === Infinity) continue;
+        const v = Math.max(dp[d - 1][j], chunk(j, i));
+        if (v < dp[d][i]) { dp[d][i] = v; cut[d][i] = j; }
+      }
+    }
+  }
+  const out = []; let i = n;
+  for (let d = D; d >= 1; d--) {
+    const j = cut[d][i];
+    out.unshift(Array.from({ length: i - j }, (_, k) => j + k));
+    i = j;
   }
   return out;
 }
 
-// ---------- rendering ----------
-function groupColorKey(gk,day){ return (gk==='groupA'?'a':'b')+day; }
+/* Optimize a group's whole run of stores, then deal it across its days. */
+async function planGroup(g, opts) {
+  const keepDays = !!(opts && opts.keepDays);
+  const stops = [];
+  g.days.forEach(d => d.stops.forEach(s => { if (s.kind === "store") stops.push(s); }));
 
-function buildTables(){
-  const host=document.getElementById('schedules');
-  host.innerHTML='';
+  const lunches = [];
+  g.days.forEach((d, di) => d.stops.forEach(s => { if (s.kind === "lunch") lunches.push({ s, di }); }));
 
-  function makeCard(gk){
-    const P=STATE.parties[gk];
-    const times=computeParty(P);
-    const card=document.createElement('div');
-    card.className='card'; card.dataset.group=gk;
-    const storeCount=P.stops.filter(s=>s.kind==='store').length;
-    const nameOnly=P.label.replace(/ \(.*\)/,'');
-    card.innerHTML=`
-      <h2><span>${nameOnly}</span>
-        <span style="display:flex;gap:8px;align-items:center">
-          <span class="badge" style="background:${COLORS[groupColorKey(gk,1)]};color:#0a0a0a">${storeCount} stores</span>
-          <button class="btn ghost reset" data-reset="${gk}" title="Clear pinned times">Reset times</button>
-        </span></h2>
-      <div class="hotelbar">
-        <label for="hotel_${gk}">Hotel</label>
-        ${STATE.plan==='shared'
-          ? `<input id="hotel_${gk}" value="${escapeAttr(P.hotelAddr)}" disabled title="Shared plan — set the one hotel in the toolbar" style="opacity:.7">
-             <span class="sharedTag">shared</span>`
-          : `<input id="hotel_${gk}" value="${escapeAttr(P.hotelAddr)}" placeholder="Type this party's hotel address" data-hotel="${gk}">`}
+  if (!stops.length) {
+    g.days.forEach((d, di) => { d.stops = lunches.filter(l => l.di === di).map(l => l.s); });
+    return;
+  }
+
+  const geo = stops.filter(hasGeo);
+  const noGeo = stops.filter(s => !hasGeo(s));      // can't route these; park them at the end
+  const startPt = hasGeo(g.start) ? g.start : (geo[0] || null);
+  const endPt   = hasGeo(g.end) ? g.end : startPt;
+
+  let ordered = geo;
+  if (geo.length > 1 && startPt) {
+    const pts = [startPt, ...geo, endPt || startPt];
+    const M = await durationMatrix(pts);
+    ordered = optimizePath(geo, M);
+  }
+  const seq = ordered.concat(noGeo);
+
+  /* Weight each stop by its visit plus the drive that reaches it. */
+  const loads = seq.map((s, i) => {
+    const drive = i === 0
+      ? (startPt ? (legMin(startPt, s) || 0) : 0)
+      : (legMin(seq[i - 1], s) || 0);
+    return STATE.visitMin + drive;
+  });
+
+  const D = Math.max(1, g.days.length);
+  const chunks = keepDays
+    ? balanceToExistingShape(seq, g)
+    : partitionDays(loads, D);
+
+  g.days.forEach((d, di) => {
+    const idxs = chunks[di] || [];
+    d.stops = idxs.map(i => seq[i]);
+  });
+
+  /* Put each lunch back near the middle of the day it belonged to. */
+  lunches.forEach(({ s, di }) => {
+    const d = g.days[Math.min(di, g.days.length - 1)];
+    if (!d) return;
+    const at = Math.min(Math.ceil(d.stops.length / 2), d.stops.length);
+    d.stops.splice(at, 0, s);
+  });
+}
+
+/* Keep the current per-day counts, just reorder inside them. */
+function balanceToExistingShape(seq, g) {
+  const out = []; let i = 0;
+  g.days.forEach(d => {
+    const want = d.stops.filter(s => s.kind === "store").length;
+    out.push(Array.from({ length: Math.min(want, seq.length - i) }, () => i++));
+  });
+  while (i < seq.length) { out[out.length - 1].push(i++); }
+  return out;
+}
+
+/* ==========================================================================
+   GEOGRAPHIC SPLIT
+   Balanced k-means: cluster by location, cap each cluster so no group gets
+   dumped on, then hand each cluster to the group whose start is closest.
+   ========================================================================== */
+function balancedClusters(points, k) {
+  const n = points.length;
+  if (k <= 1 || n === 0) return [points.map((_, i) => i)];
+  if (n <= k) return Array.from({ length: k }, (_, i) => (i < n ? [i] : []));
+
+  /* k-means++ seeding keeps the starting centroids spread out. */
+  let cents = [points[Math.floor(Math.random() * n)]];
+  while (cents.length < k) {
+    const d2 = points.map(p => Math.min(...cents.map(c => haversineMi(p, c) ** 2)));
+    const sum = d2.reduce((a, b) => a + b, 0);
+    let r = Math.random() * sum, pick = n - 1;
+    for (let i = 0; i < n; i++) { r -= d2[i]; if (r <= 0) { pick = i; break; } }
+    cents.push(points[pick]);
+  }
+  cents = cents.map(c => ({ lat: c.lat, lng: c.lng }));
+
+  let assign = new Array(n).fill(0);
+  for (let iter = 0; iter < 30; iter++) {
+    assign = points.map(p => {
+      let best = 0, bd = Infinity;
+      cents.forEach((c, i) => { const d = haversineMi(p, c); if (d < bd) { bd = d; best = i; } });
+      return best;
+    });
+    const next = cents.map((c, i) => {
+      const mine = points.filter((_, j) => assign[j] === i);
+      if (!mine.length) return c;
+      return {
+        lat: mine.reduce((a, p) => a + p.lat, 0) / mine.length,
+        lng: mine.reduce((a, p) => a + p.lng, 0) / mine.length
+      };
+    });
+    const moved = next.some((c, i) => haversineMi(c, cents[i]) > 0.05);
+    cents = next;
+    if (!moved) break;
+  }
+
+  /* Capacity pass — sort every (point, cluster) pair by distance and fill. */
+  const cap = Math.ceil(n / k);
+  const pairs = [];
+  points.forEach((p, pi) => cents.forEach((c, ci) => pairs.push({ pi, ci, d: haversineMi(p, c) })));
+  pairs.sort((a, b) => a.d - b.d);
+
+  const out = Array.from({ length: k }, () => []);
+  const taken = new Array(n).fill(false);
+  for (const { pi, ci } of pairs) {
+    if (taken[pi] || out[ci].length >= cap) continue;
+    out[ci].push(pi); taken[pi] = true;
+  }
+  points.forEach((_, pi) => {                     // anything left over goes to the smallest
+    if (taken[pi]) return;
+    let s = 0;
+    out.forEach((c, i) => { if (c.length < out[s].length) s = i; });
+    out[s].push(pi); taken[pi] = true;
+  });
+  return out;
+}
+
+/* Give each cluster to the group whose home base sits nearest it. */
+function assignClustersToGroups(clusters, groups, points) {
+  const k = clusters.length;
+  const cents = clusters.map(idxs => {
+    if (!idxs.length) return null;
+    return {
+      lat: idxs.reduce((a, i) => a + points[i].lat, 0) / idxs.length,
+      lng: idxs.reduce((a, i) => a + points[i].lng, 0) / idxs.length
+    };
+  });
+
+  const perms = permutations(Array.from({ length: k }, (_, i) => i));
+  let best = perms[0], bestCost = Infinity;
+  for (const p of perms) {
+    let c = 0;
+    p.forEach((ci, gi) => {
+      const cen = cents[ci], home = groups[gi] && groups[gi].start;
+      if (cen && hasGeo(home)) c += haversineMi(cen, home);
+    });
+    if (c < bestCost) { bestCost = c; best = p; }
+  }
+  return best.map(ci => clusters[ci]);
+}
+function permutations(arr) {
+  if (arr.length <= 1) return [arr];
+  const out = [];
+  arr.forEach((v, i) => {
+    const rest = arr.slice(0, i).concat(arr.slice(i + 1));
+    permutations(rest).forEach(p => out.push([v].concat(p)));
+  });
+  return out;
+}
+
+/* ==========================================================================
+   SCHEDULE
+   Day 1 leaves the group's start. Every later day leaves the previous night's
+   hotel. The last day comes home. A pinned time holds; the stops after it in
+   that same day reflow around it.
+   ========================================================================== */
+function dayOrigin(g, di) {
+  if (di === 0) return { anchor: g.start, kind: "home", label: "Start" };
+  const prev = g.days[di - 1];
+  if (prev && prev.hotel && (prev.hotel.addr || hasGeo(prev.hotel)))
+    return { anchor: prev.hotel, kind: "hotel", label: "Leave hotel" };
+  const last = prev && prev.stops.length ? prev.stops[prev.stops.length - 1] : null;
+  return last
+    ? { anchor: last, kind: "hotel", label: "Leave hotel", implied: true }
+    : { anchor: g.start, kind: "home", label: "Start" };
+}
+/* The night's hotel is always shown at the END of the day it belongs to —
+   that's the one place it can be typed, so it can't be bound to the wrong night. */
+function dayDest(g, di) {
+  const isLast = di === g.days.length - 1;
+  if (isLast) {
+    const end = g.end && (g.end.addr || hasGeo(g.end)) ? g.end : g.start;
+    return { anchor: end, kind: "home", label: "Finish" };
+  }
+  const d = g.days[di];
+  const set = !!(d.hotel && (d.hotel.addr || hasGeo(d.hotel)));
+  return {
+    anchor: set ? d.hotel : newAnchor(),
+    kind: "hotel", label: "Overnight",
+    editDayId: d.id, unset: !set
+  };
+}
+
+function computeGroup(g) {
+  return g.days.map((day, di) => {
+    const origin = dayOrigin(g, di);
+    const dest   = dayDest(g, di);
+    const rows   = [];
+    let clock = day.startMin;
+    let lastPt = hasGeo(origin.anchor) ? origin.anchor : null;
+
+    rows.push({
+      type: "anchor", role: "origin", kind: origin.kind, label: origin.label,
+      anchor: origin.anchor, implied: origin.implied,
+      depart: clock, arrive: clock, drive: null
+    });
+
+    day.stops.forEach((st, i) => {
+      const isLunch = st.kind === "lunch";
+      let drive = null, real = false;
+      if (!isLunch && lastPt && hasGeo(st)) {
+        drive = legMin(lastPt, st);
+        real = legIsReal(lastPt, st);
+      }
+      const earliest = clock + (drive || 0);
+      const ov = g.overrides[st._id];
+      let arrive = earliest, pinned = false, conflict = false;
+      if (ov != null) {
+        arrive = ov; pinned = true;
+        if (arrive < earliest - 0.5) conflict = true;
+      }
+      const dur = isLunch ? 30 : STATE.visitMin;
+      const depart = arrive + dur;
+
+      rows.push({
+        type: "stop", st, index: i, drive, driveReal: real,
+        arrive, depart, dur, pinned, conflict, earliest,
+        noGeo: !isLunch && !hasGeo(st)
+      });
+
+      clock = depart;
+      if (!isLunch && hasGeo(st)) lastPt = st;
+    });
+
+    if (dest) {
+      let drive = null, real = false;
+      if (lastPt && hasGeo(dest.anchor)) {
+        drive = legMin(lastPt, dest.anchor);
+        real = legIsReal(lastPt, dest.anchor);
+      }
+      rows.push({
+        type: "anchor", role: "dest", kind: dest.kind, label: dest.label, anchor: dest.anchor,
+        editDayId: dest.editDayId || null, unset: !!dest.unset,
+        arrive: clock + (drive || 0), drive, driveReal: real
+      });
+      clock = clock + (drive || 0);
+    }
+
+    const stores = day.stops.filter(s => s.kind === "store").length;
+    const span = clock - day.startMin;
+    return {
+      rows, stores, span, endAt: clock,
+      over: span > STATE.maxDayHours * 60,
+      missingHotel: !!(dest && dest.unset)
+    };
+  });
+}
+
+/* Points a day actually drives through, in order — used by the map and OSRM. */
+function dayPoints(g, di) {
+  const day = g.days[di];
+  const pts = [];
+  const o = dayOrigin(g, di);
+  if (hasGeo(o.anchor)) pts.push(o.anchor);
+  day.stops.forEach(s => { if (s.kind !== "lunch" && hasGeo(s)) pts.push(s); });
+  const d = dayDest(g, di);
+  if (d && hasGeo(d.anchor)) pts.push(d.anchor);
+  /* Collapse a repeated point (e.g. hotel co-located with the last stop). */
+  return pts.filter((p, i) => i === 0 || ptKey(p) !== ptKey(pts[i - 1]));
+}
+
+/* Ask OSRM for real times + lines for everything currently on screen. */
+async function refreshRoads() {
+  const jobs = [];
+  activeGroups().forEach((g, gi) => g.days.forEach((_, di) => {
+    const pts = dayPoints(g, di);
+    if (pts.length >= 2) jobs.push({ gi, di, pts });
+  }));
+  if (!jobs.length) { ROUTE_LINES = []; drawMap(); return; }
+
+  setConn("busy", "Measuring drive times…");
+  const lines = [];
+  for (const job of jobs) {
+    try {
+      const r = await routeThrough(job.pts);
+      if (r) lines.push({ gi: job.gi, di: job.di, line: r.line });
+    } catch (e) {
+      console.warn("Road times unavailable for group", job.gi + 1, "day", job.di + 1, e);
+      lines.push({ gi: job.gi, di: job.di, line: job.pts.map(p => [p.lat, p.lng]), est: true });
+    }
+  }
+  ROUTE_LINES = lines;
+  setConn(dataReady ? "live" : "down",
+          dataReady ? `FindMi · ${Object.keys(STORES).length} stores` : "FindMi unreachable");
+  renderGroups();
+  drawMap();
+}
+const refreshRoadsSoon = debounce(refreshRoads, 700);
+
+/* ==========================================================================
+   STORE LIBRARY
+   ========================================================================== */
+function buildFilters() {
+  const dSel = $("#fDirector"), cSel = $("#fCoach");
+  const dPrev = dSel.value, cPrev = cSel.value;
+
+  const dirs = Object.values(DIRECTORS)
+    .filter(d => d && d.name).sort((a, b) => a.name.localeCompare(b.name));
+  dSel.innerHTML = `<option value="">All directors</option>` +
+    dirs.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("");
+  dSel.value = dirs.some(d => d.id === dPrev) ? dPrev : "";
+
+  buildCoachOptions(cPrev);
+}
+function buildCoachOptions(keep) {
+  const cSel = $("#fCoach");
+  const dirId = $("#fDirector").value;
+  let list = Object.values(COACHES).filter(c => c && c.name);
+  if (dirId) list = list.filter(c => c.assignedDirectorId === dirId);
+  list.sort((a, b) => a.name.localeCompare(b.name));
+
+  cSel.innerHTML = `<option value="">All district managers</option>` +
+    list.map(c => {
+      const n = Object.values(STORES).filter(r => coachIdsOf(r).includes(c.id)).length;
+      return `<option value="${esc(c.id)}">${esc(c.name)} — ${n} store${n === 1 ? "" : "s"}</option>`;
+    }).join("");
+  cSel.value = list.some(c => c.id === keep) ? keep : "";
+}
+
+function filteredStores() {
+  const dirId = $("#fDirector").value;
+  const coachId = $("#fCoach").value;
+  const q = $("#fSearch").value.trim().toLowerCase();
+
+  return Object.keys(STORES).filter(id => {
+    const r = STORES[id]; if (!r) return false;
+    if (coachId && !coachIdsOf(r).includes(coachId)) return false;
+    if (dirId && directorIdOf(r) !== dirId) return false;
+    if (q) {
+      const hay = [r.storeName, r.storeNumber, r.address, r.storeManager,
+                   r.entity, r.phone, ...coachNamesOf(r)].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => storeLabel(STORES[a]).localeCompare(storeLabel(STORES[b])));
+}
+
+function renderLibrary() {
+  const list = $("#libList");
+  if (!dataReady) return;
+
+  const ids = filteredStores();
+  const placed = placedStoreIds();
+  const where = whereMap();
+
+  $("#libCount").innerHTML = `<b>${ids.length}</b> shown · <b>${placed.size}</b> in plan`;
+  const coachName = $("#fCoach").selectedOptions[0];
+  $("#libSub").textContent = $("#fCoach").value
+    ? `${(coachName.textContent || "").split(" — ")[0]}'s stores`
+    : `${Object.keys(STORES).length} stores from FindMi`;
+
+  if (!ids.length) {
+    list.innerHTML = `<div class="lib-empty">No stores match these filters.<br>Try clearing the search.</div>`;
+    return;
+  }
+
+  list.innerHTML = ids.map(id => {
+    const r = STORES[id];
+    const on = placed.has(id);
+    const tag = where.get(id);
+    const dms = coachNamesOf(r);
+    const noGeo = !storeLatLng(r) && !GEO_CACHE[geoKey(r.address)];
+    return `
+      <label class="lib-item${on ? " is-placed" : ""}" data-store="${esc(id)}">
+        <input type="checkbox" ${on ? "checked" : ""} data-toggle="${esc(id)}">
+        <span class="lib-body">
+          <span class="lib-name">${esc(storeLabel(r))}</span>
+          <span class="lib-meta">${esc(r.address || "No address on file")}</span>
+          <span class="lib-badges">
+            ${tag ? `<span class="chip ${tag.cls}">${esc(tag.text)}</span>` : ""}
+            ${dms.length ? `<span class="chip">${esc(dms.join(" · "))}</span>` : ""}
+            ${noGeo ? `<span class="chip warn">No GPS</span>` : ""}
+          </span>
+        </span>
+      </label>`;
+  }).join("");
+}
+
+/* Which group (or the staging area) each store currently sits in. */
+function whereMap() {
+  const m = new Map();
+  activeGroups().forEach((g, gi) => g.days.forEach((d, di) => d.stops.forEach(st => {
+    if (st.storeId) m.set(st.storeId, { cls: "g" + (gi + 1), text: `${g.name} · D${di + 1}` });
+  })));
+  STATE.pool.forEach(st => { if (st.storeId) m.set(st.storeId, { cls: "", text: "Staged" }); });
+  return m;
+}
+
+/* ==========================================================================
+   STAGING POOL
+   ========================================================================== */
+function renderPool() {
+  const host = $("#poolList");
+  $("#pool").classList.toggle("has-items", STATE.pool.length > 0);
+  $("#poolN").textContent = STATE.pool.length
+    ? `${STATE.pool.length} waiting to be assigned`
+    : "";
+
+  if (!STATE.pool.length) {
+    host.innerHTML = `<div class="pool-empty">Tick stores in the library and they'll land here, ready to deal into groups.</div>`;
+    return;
+  }
+  host.innerHTML = STATE.pool.map(st => `
+    <span class="pool-item" data-stop="${esc(st._id)}" title="${esc(st.addr)}">
+      <span class="nm">${esc(st.name)}</span>
+      <button class="x-btn" data-drop-stop="${esc(st._id)}" aria-label="Remove ${esc(st.name)}">✕</button>
+    </span>`).join("");
+}
+
+/* ==========================================================================
+   GROUPS · DAYS · THE SPINE
+   ========================================================================== */
+function renderGroups() {
+  const host = $("#groups");
+  host.dataset.n = STATE.groupCount;
+  host.innerHTML = activeGroups().map((g, gi) => groupCard(g, gi)).join("");
+  wireSortables();
+  renderLegend();
+}
+
+function groupCard(g, gi) {
+  const sched = computeGroup(g);
+  const stores = g.days.reduce((a, d) => a + d.stops.filter(s => s.kind === "store").length, 0);
+  const drive = sched.reduce((a, day) =>
+    a + day.rows.reduce((b, r) => b + (r.drive || 0), 0), 0);
+  const nights = g.days.length - 1;
+
+  return `
+  <section class="grp" data-c="${gi + 1}" data-group="${esc(g.id)}">
+    <div class="grp-head">
+      <div class="grp-title">
+        <input class="grp-name" value="${esc(g.name)}" data-gname="${esc(g.id)}"
+               aria-label="Group name" size="10">
+        <span class="grp-head-sp"></span>
+        <span class="grp-stat">
+          <span><b>${stores}</b> stores</span>
+          <span><b>${nights}</b> night${nights === 1 ? "" : "s"}</span>
+          <span><b>${fmtDur(drive)}</b> driving</span>
+        </span>
       </div>
-      <table class="tbl">
-        <thead><tr><th></th><th>Start</th><th>End</th><th>Dur</th><th>Store Location</th></tr></thead>
-        <tbody data-sortbody="${gk}"></tbody>
-      </table>`;
-    const tb=card.querySelector('tbody');
-    let dayShown=0;
-    let day1Rows=0;      // count of rendered <tr> in the Day 1 section (stops + drive rows)
-    let inDay1=true;
-    let dispNum=0;       // sequential number shown on stops (skips lunch breaks)
-    P.stops.forEach((s,i)=>{
-      const t=times[i];
-      const ck=groupColorKey(gk,t.day);
-      // drive row (skipped for lunch breaks, which are pauses in place)
-      if(i>0 && t.drive!=null){
-        const dr=document.createElement('tr'); dr.className='drive-row';
-        dr.innerHTML=`<td colspan="5">↓ drive ${Math.round(t.drive)} min${driveCache[legKey(P.stops[i-1],s)]==null?' (est)':''} to next</td>`;
-        tb.appendChild(dr);
-        if(inDay1) day1Rows++;
-      }
-      if(t.day===2 && dayShown<2){
-        const ds=document.createElement('tr'); ds.className='daysplit'; ds.dataset.daysplit='1';
-        ds.innerHTML=`<td colspan="5">— Day 2 —</td>`;
-        tb.appendChild(ds);
-        dayShown=2; inDay1=false;
-      } else if(t.day===1 && dayShown<1){ dayShown=1; }
+      ${anchorBar(g, "start", "Start", g.start)}
+      ${anchorBar(g, "end", "Finish", g.end || g.start, !g.end)}
+    </div>
 
-      const pinTitle=t.pinned?'Pinned — click ✕ to clear':'Type a time to pin this stop';
-      const timeCell=`<td class="td-time"><span class="timeCell">
-          <input class="timeInput${t.pinned?' isPinned':''}" value="${fmt(t.arrive)}" data-edit="${gk}:${s._id}" inputmode="text" aria-label="Start time for ${escapeAttr(s.name)}" title="${pinTitle}">
-          ${t.pinned?`<button class="pinclear" data-clear="${gk}:${s._id}" title="Clear pinned time" aria-label="Clear pinned time">✕</button>`:''}
-        </span></td>`;
+    ${g.days.map((d, di) => dayBlock(g, gi, d, di, sched[di])).join("")}
 
-      if(s.kind==='lunch'){
-        const tr=document.createElement('tr');
-        tr.className='k-lunch lunch-row'+(t.pinned?' pinned':'');
-        tr.dataset.id=s._id; tr.dataset.idx=i;
-        tr.innerHTML=`
-          <td><span class="drag-handle" title="Drag to move the lunch break">⠿</span></td>
-          ${timeCell}
-          <td class="td-time">${fmt(t.depart)}</td>
-          <td class="td-dur">30 min</td>
-          <td>
-            <div class="stopname"><span class="lunchicon">🍽</span><span>Lunch break</span></div>
-            <div class="stopmeta">30-minute break &middot; drag to move</div>
-          </td>`;
-        tb.appendChild(tr);
-        if(inDay1) day1Rows++;
-        return;
-      }
+    <div class="grp-foot">
+      <button class="btn sm" data-add-day="${esc(g.id)}">+ Add a day</button>
+      ${g.days.length > 1 ? `<button class="btn sm ghost" data-del-day="${esc(g.id)}">Remove last day</button>` : ""}
+      <span style="flex:1 1 auto"></span>
+      <button class="btn sm" data-plan="${esc(g.id)}" title="Re-optimize the order and rebalance across days">Re-plan</button>
+      <button class="btn sm ghost" data-unpin="${esc(g.id)}">Clear pinned times</button>
+      <button class="btn sm ghost danger" data-empty="${esc(g.id)}">Empty group</button>
+    </div>
+  </section>`;
+}
 
-      dispNum++;
-      const rowClass=s.kind==='home'?'k-home':s.kind==='hotel'?'k-hotel':('k-'+ck);
-      const tr=document.createElement('tr');
-      tr.className=rowClass+(t.pinned?' pinned':'')+(t.conflict?' conflict':'');
-      tr.dataset.id=s._id; tr.dataset.idx=i;
-      const col=s.kind==='home'?KIND_COLOR.home:s.kind==='hotel'?KIND_COLOR.hotel:COLORS[ck];
-      const gq=encodeURIComponent(s.addr);
-      tr.innerHTML=`
-        <td><span class="drag-handle" title="Drag to reorder">⠿</span></td>
-        ${timeCell}
-        <td class="td-time">${fmt(t.depart)}</td>
-        <td class="td-dur">${t.dur?fmtDur(t.dur):'—'}</td>
-        <td>
-          <div class="stopname"><span class="stopnum" style="background:${col}">${dispNum}</span><span>${escapeHtml(s.name)}</span>${t.pinned?'<span class="tag-pin">pinned</span>':''}</div>
-          <div class="stopmeta">${escapeHtml(s.addr)} &middot; <a class="maplink" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${gq}">map</a></div>
-          ${t.conflict?`<div class="conflict-note">⚠ Arrives before you could leave the previous stop (feasible ~${fmt(t.earliest)}). Kept as entered.</div>`:''}
-        </td>`;
-      tb.appendChild(tr);
-      if(inDay1) day1Rows++;
-    });
-    card._day1Rows=day1Rows;   // used to align the Day 2 divider across both cards
-    return card;
+function anchorBar(g, which, label, a, inherited) {
+  const state = hasGeo(a) ? `<span class="geo-state ok">✓ located</span>`
+              : (a && a.addr ? `<span class="geo-state bad">not found</span>` : "");
+  const ph = which === "start" ? "Where the day starts" : "Where the trip ends";
+  return `
+    <div class="anchor-bar">
+      <span class="pin"></span>
+      <label>${label}</label>
+      <input class="inp" value="${esc(a && a.addr ? a.addr : "")}"
+             placeholder="${ph}" data-anchor="${esc(g.id)}:${which}"
+             aria-label="${label} address for ${esc(g.name)}">
+      ${which === "end" && inherited ? `<span class="geo-state">same as start</span>` : state}
+    </div>`;
+}
+
+function dayBlock(g, gi, d, di, s) {
+  const rows = [];
+  s.rows.forEach((r, i) => {
+    if (r.drive != null || (i > 0 && r.type === "stop" && !r.noGeo && r.st.kind !== "lunch"))
+      rows.push(gapRow(r));
+    rows.push(r.type === "anchor" ? anchorRow(r, g, di) : stopRow(r, g));
+  });
+
+  const warn = [];
+  if (s.over) warn.push(`<span class="day-warn">${fmtDur(s.span)} day</span>`);
+  if (s.missingHotel) warn.push(`<span class="day-warn">No hotel set</span>`);
+
+  const mapsUrl = googleMapsUrl(g, di);
+
+  return `
+  <div class="day" data-dayblock="${esc(d.id)}">
+    <div class="day-head">
+      <span class="day-no">Day ${di + 1}</span>
+      <input class="day-start mono" value="${fmtTime(d.startMin)}" data-daystart="${esc(d.id)}"
+             aria-label="Day ${di + 1} start time">
+      <span class="day-sub">
+        <span>${s.stores} stop${s.stores === 1 ? "" : "s"}</span>
+        <span class="sep">·</span>
+        <span>ends ${fmtTime(s.endAt)}</span>
+      </span>
+      <span class="day-head-sp"></span>
+      ${warn.join("")}
+    </div>
+
+    <div class="spine" data-day="${esc(d.id)}">
+      ${rows.join("") || `<div class="day-empty">Nothing here yet — drag stores in from the staging area.</div>`}
+    </div>
+
+    <div class="day-foot">
+      <button class="btn sm ghost" data-lunch="${esc(d.id)}">+ Lunch break</button>
+      ${mapsUrl ? `<a class="btn sm ghost" href="${mapsUrl}" target="_blank" rel="noopener">Open in Google Maps</a>` : ""}
+      <button class="btn sm ghost" data-copyday="${esc(d.id)}">Copy day</button>
+    </div>
+  </div>`;
+}
+
+function gapRow(r) {
+  if (r.drive == null) {
+    return `<div class="gap"><span class="gap-t est">drive time unknown</span><span class="gap-rule"></span></div>`;
   }
-
-  // two-column simultaneous view, split by day is inside each card now,
-  // but we still present Group A | Group B side by side.
-  const grid=document.createElement('div'); grid.className='daygrid';
-  const cardA=makeCard('groupA'), cardB=makeCard('groupB');
-  grid.appendChild(cardA);
-  grid.appendChild(cardB);
-  const block=document.createElement('div'); block.className='dayblock';
-  block.appendChild(grid);
-  host.appendChild(block);
-
-  wireInputs();
-  enableSort();
-  applyView(STATE.view);
-  // Align the "Day 2" divider on an absolute horizontal line across both cards.
-  // Measured in pixels after layout, so it's exact regardless of differing row heights.
-  requestAnimationFrame(()=>alignDaySplit(cardA,cardB));
+  const long = r.drive >= 90;
+  const cls = "gap-t" + (r.driveReal ? "" : " est") + (long ? " long" : "");
+  const tail = r.driveReal ? "" : " est.";
+  return `<div class="gap"><span class="${cls}">↓ ${fmtDur(r.drive)} drive${tail}</span><span class="gap-rule"></span></div>`;
 }
 
-// Give each card's Day-1 section the SAME pixel height by inserting one spacer row
-// (sized to the difference) before the shorter card's "Day 2" divider. Because the
-// header + hotel bar are identical height in both cards, matching the Day-1 tbody
-// span puts both "Day 2" rows on the same absolute line.
-function alignDaySplit(cardA,cardB){
-  // remove any prior spacer so re-alignment is idempotent
-  [cardA,cardB].forEach(c=>{ const f=c.querySelector('.filler-row'); if(f) f.remove(); });
-  const measure = c=>{
-    const split=c.querySelector('tr[data-daysplit]');
-    const body=c.querySelector('tbody');
-    if(!split) return null;
-    // height from top of tbody to top of the daysplit row
-    return split.offsetTop - body.offsetTop;
-  };
-  const hA=measure(cardA), hB=measure(cardB);
-  if(hA==null||hB==null) return;
-  if(Math.abs(hA-hB)<1) return;
-  const shorter = hA<hB ? cardA : cardB;
-  const gap = Math.abs(hA-hB);
-  const split = shorter.querySelector('tr[data-daysplit]');
-  const filler=document.createElement('tr');
-  filler.className='filler-row'; filler.setAttribute('aria-hidden','true');
-  filler.innerHTML=`<td colspan="5" style="height:${gap}px;padding:0"></td>`;
-  split.parentNode.insertBefore(filler,split);
+function anchorRow(r, g, di) {
+  const a = r.anchor || {};
+  const glyph = r.kind === "hotel" ? "☾" : "⌂";
+  const time = r.role === "origin"
+    ? `<span class="t-out">leave ${fmtTime(r.depart)}</span>`
+    : `<span class="t-out">arrive ${fmtTime(r.arrive)}</span>`;
+
+  const name = a.name || a.addr ||
+    (r.unset ? "Where are you staying tonight?"
+             : r.implied ? "Overnight near the last stop" : "Not set");
+
+  /* Tonight's hotel is only typed here, at the close of the day it covers. */
+  const editable = r.editDayId
+    ? `<div class="stop-addr" style="margin-top:6px">
+         <input class="inp" style="font-size:11.5px;padding:4px 8px;max-width:300px"
+                value="${esc(a.addr || "")}"
+                placeholder="Hotel address for night ${di + 1}"
+                data-hotel="${esc(r.editDayId)}"
+                aria-label="Hotel address for night ${di + 1}, ${esc(g.name)}">
+       </div>` : "";
+
+  return `
+  <div class="stop is-anchor ${r.kind === "hotel" ? "is-hotel" : "is-home"}">
+    <span class="node">${glyph}</span>
+    <span class="stop-body">
+      <span class="stop-top">
+        <span class="stop-name"${r.unset ? ' style="color:var(--muted-2);font-weight:500"' : ""}>${esc(name)}</span>
+      </span>
+      ${a.addr && a.addr !== name && !r.editDayId ? `<div class="stop-addr">${esc(a.addr)}</div>` : ""}
+      ${editable}
+    </span>
+    <span class="stop-when">${r.unset && r.drive == null ? "" : time}</span>
+  </div>`;
 }
 
-function realign(){
-  const cards=document.querySelectorAll('.card[data-group]');
-  if(cards.length>=2) alignDaySplit(cards[0],cards[1]);
+function stopRow(r, g) {
+  const st = r.st;
+  const isLunch = st.kind === "lunch";
+  const glyph = isLunch ? "▪" : String(r.index + 1 - lunchesBefore(g, st));
+  const q = encodeURIComponent(st.addr || st.name);
+
+  return `
+  <div class="stop${isLunch ? " is-lunch" : ""}${r.conflict ? " is-conflict" : ""}" data-stop="${esc(st._id)}">
+    <span class="node">${glyph}</span>
+    <span class="stop-body">
+      <span class="stop-top">
+        <span class="stop-name">${esc(st.name)}</span>
+        ${r.noGeo ? `<span class="chip warn">No GPS</span>` : ""}
+      </span>
+      ${isLunch
+        ? `<div class="stop-addr">30-minute pause · drag to move it</div>`
+        : `<div class="stop-addr"><a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">${esc(st.addr || "No address")}</a></div>`}
+    </span>
+    <span class="stop-when">
+      <input class="t-in${r.pinned ? " is-pinned" : ""}" value="${fmtTime(r.arrive)}"
+             data-pin="${esc(st._id)}" aria-label="Arrival time for ${esc(st.name)}"
+             title="${r.pinned ? "Pinned — clear to let it reflow" : "Type a time to pin this stop"}">
+      <span class="t-out">${fmtTime(r.depart)}</span>
+      <span class="stop-tools">
+        ${r.pinned ? `<button class="x-btn" data-unpin-stop="${esc(st._id)}" title="Unpin" aria-label="Unpin">⌫</button>` : ""}
+        <button class="x-btn" data-drop-stop="${esc(st._id)}" title="Remove" aria-label="Remove ${esc(st.name)}">✕</button>
+        <span class="grab" title="Drag to reorder">⠿</span>
+      </span>
+    </span>
+  </div>`;
 }
 
-function escapeHtml(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
-function escapeAttr(s){return String(s).replace(/"/g,'&quot;').replace(/</g,'&lt;');}
+function lunchesBefore(g, st) {
+  for (const d of g.days) {
+    const i = d.stops.indexOf(st);
+    if (i >= 0) return d.stops.slice(0, i).filter(s => s.kind === "lunch").length;
+  }
+  return 0;
+}
 
-function wireInputs(){
-  const host=document.getElementById('schedules');
-  host.querySelectorAll('input[data-edit]').forEach(inp=>{
-    inp.addEventListener('change',e=>{
-      const [gk,id]=e.target.dataset.edit.split(':');
-      const P=STATE.parties[gk];
-      const v=parseTime(e.target.value);
-      if(v==null){ e.target.classList.add('flash'); buildTables(); return; }
-      // If this is the first stop of a day, set that day's start; else pin as override.
-      const times=computeParty(P);
-      const idx=P.stops.findIndex(s=>s._id===id);
-      const day=times[idx].day;
-      const firstOfDay = (idx===0) || (times[idx-1] && times[idx-1].day!==day);
-      if(firstOfDay){ P.dayStart[day]=v; }
-      P.overrides[id]=v;
-      markDirty(); save(); buildTables();
-    });
-    inp.addEventListener('focus',e=>e.target.select());
-    inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();}});
+function googleMapsUrl(g, di) {
+  const pts = dayPoints(g, di);
+  if (pts.length < 2) return null;
+  const o = pts[0], dst = pts[pts.length - 1];
+  const mid = pts.slice(1, -1).slice(0, 23);        // Google caps waypoints
+  let u = `https://www.google.com/maps/dir/?api=1&origin=${o.lat},${o.lng}&destination=${dst.lat},${dst.lng}`;
+  if (mid.length) u += `&waypoints=${mid.map(p => `${p.lat},${p.lng}`).join("|")}`;
+  return u + "&travelmode=driving";
+}
+
+/* ==========================================================================
+   MAP
+   ========================================================================== */
+let MAP = null, MAP_LAYER = null, ROUTE_LINES = [];
+
+function initMap() {
+  MAP = L.map("map", { scrollWheelZoom: false, zoomControl: true }).setView([32.0, -97.0], 6);
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+    attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 19
+  }).addTo(MAP);
+  MAP_LAYER = L.layerGroup().addTo(MAP);
+  MAP.on("click", () => MAP.scrollWheelZoom.enable());
+}
+
+function drawMap() {
+  if (!MAP) return;
+  MAP_LAYER.clearLayers();
+  const bounds = [];
+
+  ROUTE_LINES.forEach(({ gi, di, line, est }) => {
+    if (!line || line.length < 2) return;
+    L.polyline(line, {
+      color: GROUP_COLORS[gi], weight: 4, opacity: .78,
+      dashArray: di === 0 ? null : (di === 1 ? "9 7" : "3 6")
+    }).addTo(MAP_LAYER);
   });
-  host.querySelectorAll('button[data-clear]').forEach(b=>{
-    b.addEventListener('click',e=>{
-      const [gk,id]=e.target.dataset.clear.split(':');
-      delete STATE.parties[gk].overrides[id];
-      markDirty(); save(); buildTables();
-    });
-  });
-  host.querySelectorAll('button[data-reset]').forEach(b=>{
-    b.addEventListener('click',e=>{
-      const gk=e.target.dataset.reset, P=STATE.parties[gk];
-      P.overrides={}; P.dayStart={1:parseTime(DEFAULT_DAY_START),2:parseTime(DEFAULT_DAY_START)};
-      markDirty(); save(); buildTables();
-    });
-  });
-  host.querySelectorAll('input[data-hotel]').forEach(inp=>{
-    inp.addEventListener('change',e=>{
-      const gk=e.target.dataset.hotel;
-      const addr=e.target.value.trim();
-      // In shared plan, one hotel serves both parties: update both + the shared address.
-      const targets = (STATE.plan==='shared') ? ['groupA','groupB'] : [gk];
-      if(STATE.plan==='shared') STATE.sharedHotelAddr=addr;
-      targets.forEach(g=>{
-        const P=STATE.parties[g];
-        P.hotelAddr=addr;
-        const hi=hotelIndex(P.stops);
-        if(hi>=0){ P.stops[hi].addr=addr; P.stops[hi].name='Hotel'; }
+
+  activeGroups().forEach((g, gi) => {
+    const col = GROUP_COLORS[gi];
+
+    if (hasGeo(g.start)) {
+      bounds.push([g.start.lat, g.start.lng]);
+      L.circleMarker([g.start.lat, g.start.lng], {
+        radius: 8, color: "#fff", weight: 2, fillColor: "#4c3fb5", fillOpacity: 1
+      }).bindPopup(`<b>${esc(g.name)} — start</b><br>${esc(g.start.addr || "")}`).addTo(MAP_LAYER);
+    }
+
+    g.days.forEach((d, di) => {
+      let n = 0;
+      d.stops.forEach(st => {
+        if (st.kind === "lunch" || !hasGeo(st)) return;
+        n++;
+        bounds.push([st.lat, st.lng]);
+        L.circleMarker([st.lat, st.lng], {
+          radius: 7, color: "#fff", weight: 2, fillColor: col,
+          fillOpacity: di === 0 ? 1 : .62
+        }).bindPopup(
+          `<b>${esc(st.name)}</b><br>${esc(st.addr || "")}<br>
+           <span style="color:#5c6a7e">${esc(g.name)} · Day ${di + 1} · stop ${n}</span>`
+        ).addTo(MAP_LAYER);
       });
-      geocode(addr).then(loc=>{
-        if(!loc) return;
-        targets.forEach(g=>{
-          const P=STATE.parties[g], hi=hotelIndex(P.stops);
-          if(hi>=0){ P.stops[hi].lat=loc.lat; P.stops[hi].lng=loc.lng; P.stops[hi].name=loc.label||'Hotel'; driveCacheInvalidateAround(P.stops,hi); }
-        });
-        save(); redraw();
-      });
-      markDirty(); save(); buildTables();
+      if (d.hotel && hasGeo(d.hotel)) {
+        bounds.push([d.hotel.lat, d.hotel.lng]);
+        L.circleMarker([d.hotel.lat, d.hotel.lng], {
+          radius: 8, color: "#fff", weight: 2, fillColor: "#b3770a", fillOpacity: 1
+        }).bindPopup(`<b>Overnight — ${esc(g.name)} night ${di + 1}</b><br>${esc(d.hotel.addr || "")}`)
+          .addTo(MAP_LAYER);
+      }
     });
+  });
+
+  if (bounds.length) MAP.fitBounds(bounds, { padding: [36, 36], maxZoom: 12 });
+}
+
+function renderLegend() {
+  const maxDays = Math.max(...activeGroups().map(g => g.days.length), 1);
+  const groups = activeGroups().map((g, gi) =>
+    `<span><i class="swatch" style="background:${GROUP_COLORS[gi]}"></i>${esc(g.name)}</span>`).join("");
+  const days = maxDays > 1
+    ? `<span><i class="swatch" style="background:linear-gradient(90deg,#5c6a7e 60%,transparent 0) repeat-x;background-size:9px 3px"></i>Later days dashed</span>`
+    : "";
+  $("#mapLegend").innerHTML = groups + days +
+    `<span><i class="swatch dot" style="background:#4c3fb5"></i>Start</span>
+     <span><i class="swatch dot" style="background:#b3770a"></i>Hotel</span>`;
+}
+
+/* ==========================================================================
+   FULL REPAINT
+   ========================================================================== */
+function renderAll() {
+  renderLibrary();
+  renderPool();
+  renderGroups();
+  drawMap();
+  savePlan();
+}
+
+/* ==========================================================================
+   MODAL HELPERS
+   ========================================================================== */
+function openModal(title, bodyHTML, buttons) {
+  $("#mTitle").textContent = title;
+  $("#mBody").innerHTML = bodyHTML;
+  $("#mFoot").innerHTML = "";
+  (buttons || []).forEach(b => {
+    const el = document.createElement("button");
+    el.className = "btn " + (b.cls || "");
+    el.textContent = b.label;
+    el.onclick = () => { if (b.act) b.act(); if (b.close !== false) closeModal(); };
+    $("#mFoot").appendChild(el);
+  });
+  $("#mask").classList.add("on");
+}
+function closeModal() { $("#mask").classList.remove("on"); }
+
+function confirmAction(title, msg, okLabel, danger) {
+  return new Promise(resolve => {
+    openModal(title, `<p style="margin:0;line-height:1.6;color:var(--muted)">${msg}</p>`, [
+      { label: "Cancel", cls: "ghost", act: () => resolve(false) },
+      { label: okLabel, cls: danger ? "danger" : "primary", act: () => resolve(true) }
+    ]);
   });
 }
 
-// ---------- drag & drop ----------
-function enableSort(){
-  document.querySelectorAll('tbody[data-sortbody]').forEach(tb=>{
-    new Sortable(tb,{
-      handle:'.drag-handle', draggable:'tr', filter:'.drive-row,.daysplit,.filler-row',
-      preventOnFilter:false, animation:150,
-      onEnd:()=>{ commitOrderFromDOM(tb.dataset.sortbody); }
-    });
-  });
-}
-function commitOrderFromDOM(gk){
-  const tb=document.querySelector(`tbody[data-sortbody="${gk}"]`);
-  const ids=[...tb.querySelectorAll('tr[data-id]')].map(tr=>tr.dataset.id);
-  const P=STATE.parties[gk];
-  const byId=Object.fromEntries(P.stops.map(s=>[s._id,s]));
-  P.stops=ids.map(id=>byId[id]).filter(Boolean);
-  markDirty(); save(); redraw();
-}
+/* ==========================================================================
+   CHANGE PIPELINE
+   Anything structural runs through here: repaint, fill in any missing
+   coordinates, then re-measure the roads.
+   ========================================================================== */
+let changeSeq = 0;
+async function afterChange(opts) {
+  const o = opts || {};
+  const me = ++changeSeq;
+  renderAll();
 
-// ---------- map ----------
-const map=L.map('map',{scrollWheelZoom:true}).setView([32.0,-96.0],7);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap',maxZoom:18}).addTo(map);
-let layerGroups={};
-function clearLayers(){ Object.values(layerGroups).forEach(lg=>map.removeLayer(lg)); layerGroups={}; }
-
-function drawMap(){
-  clearLayers();
-  const bounds=[];
-  for(const gk of ['groupA','groupB']){
-    const P=STATE.parties[gk];
-    const times=computeParty(P);
-    // one layer per (group,day) so the filter can toggle
-    for(const day of [1,2]){
-      const key=gk+'_day'+day;
-      layerGroups[key]=L.layerGroup().addTo(map);
-    }
-    // polylines between consecutive same-day stops
-    for(let i=1;i<P.stops.length;i++){
-      const a=P.stops[i-1], b=P.stops[i];
-      if(times[i].drive==null) continue; // across day boundary, skip line
-      const day=times[i].day, ck=groupColorKey(gk,day);
-      const k=legKey(a,b), cached=driveCache[k+'::coords'];
-      const line = cached ? L.polyline(cached,{color:COLORS[ck],weight:4,opacity:.85})
-                          : L.polyline([[a.lat,a.lng],[b.lat,b.lng]],{color:COLORS[ck],weight:3,opacity:.5,dashArray:'6 6'});
-      line.addTo(layerGroups[gk+'_day'+day]);
-    }
-    let dispNum=0;
-    P.stops.forEach((s,i)=>{
-      if(s.kind==='lunch') return; // lunch is a pause in place, not a map location
-      dispNum++;
-      const day=times[i].day, ck=groupColorKey(gk,day);
-      const col=s.kind==='home'?KIND_COLOR.home:s.kind==='hotel'?KIND_COLOR.hotel:COLORS[ck];
-      bounds.push([s.lat,s.lng]);
-      const icon=L.divIcon({className:'',html:`<div class="mapnum" style="background:${col}">${dispNum}</div>`,iconSize:[22,22],iconAnchor:[11,11]});
-      L.marker([s.lat,s.lng],{icon,zIndexOffset:s.kind==='store'?0:1000})
-        .bindPopup(`<b>${dispNum}. ${escapeHtml(s.name)}</b><br>${escapeHtml(s.addr)}<br><i>${escapeHtml(P.label.replace(/ \(.*\)/,''))} · Day ${day}</i>`)
-        .addTo(layerGroups[gk+'_day'+day]);
-    });
+  if (o.geo !== false) {
+    const found = await geocodeMissing();
+    if (me !== changeSeq) return;
+    if (found) renderAll();
   }
-  if(bounds.length) map.fitBounds(bounds,{padding:[30,30]});
-  applyView(STATE.view);
+  if (o.replan) {
+    for (const g of activeGroups()) await planGroup(g, { keepDays: o.keepDays });
+    if (me !== changeSeq) return;
+    renderAll();
+  }
+  if (o.roads !== false) refreshRoadsSoon();
 }
 
-function redraw(){ buildTables(); drawMap(); scheduleFetchRoutes(); }
-
-// ---------- view filter (dropdown) ----------
-function applyView(view){
-  STATE.view=view;
-  const sel=document.getElementById('viewSelect'); if(sel && sel.value!==view) sel.value=view;
-  // cards
-  document.querySelectorAll('.card[data-group]').forEach(c=>{
-    const g=c.dataset.group;
-    let show=true;
-    if(view==='groupA')show=(g==='groupA');
-    else if(view==='groupB')show=(g==='groupB');
-    c.style.display=show?'':'none';
-  });
-  const grid=document.querySelector('.daygrid');
-  if(grid){ const vis=[...document.querySelectorAll('.card[data-group]')].filter(c=>c.style.display!=='none').length;
-    grid.style.gridTemplateColumns = vis<=1?'1fr':''; }
-  // rows by day within each card
-  document.querySelectorAll('.card[data-group]').forEach(c=>{
-    let curDay=1;
-    c.querySelectorAll('tbody tr').forEach(tr=>{
-      if(tr.classList.contains('daysplit')){ curDay=2; }
-      let rowDay=curDay;
-      let show=true;
-      if(view==='day1')show=(rowDay===1);
-      else if(view==='day2')show=(rowDay===2);
-      // keep the daysplit marker hidden when only showing day1
-      if(tr.classList.contains('daysplit') && view==='day1') show=false;
-      tr.style.display=show?'':'none';
+/* ==========================================================================
+   ADDING & REMOVING STORES
+   ========================================================================== */
+function addStores(ids) {
+  const have = placedStoreIds();
+  const fresh = ids.filter(id => !have.has(id));
+  fresh.forEach(id => { const st = stopFromStore(id); if (st) STATE.pool.push(st); });
+  return fresh.length;
+}
+function removeStoreEverywhere(storeId) {
+  STATE.pool = STATE.pool.filter(s => s.storeId !== storeId);
+  STATE.groups.forEach(g => g.days.forEach(d => {
+    d.stops = d.stops.filter(s => {
+      if (s.storeId === storeId) { delete g.overrides[s._id]; return false; }
+      return true;
     });
-  });
-  // map layers
-  Object.entries(layerGroups).forEach(([key,lg])=>{
-    const g=key.startsWith('groupA')?'groupA':'groupB';
-    const day=key.endsWith('day1')?1:2;
-    let show=true;
-    if(view==='groupA')show=(g==='groupA');
-    else if(view==='groupB')show=(g==='groupB');
-    else if(view==='day1')show=(day===1);
-    else if(view==='day2')show=(day===2);
-    if(show){ if(!map.hasLayer(lg))lg.addTo(map);} else map.removeLayer(lg);
-  });
-  save();
+  }));
 }
-
-// ---------- geocoding (Nominatim, free, no key) ----------
-async function geocode(addr){
-  if(!addr) return null;
-  try{
-    const u='https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(addr);
-    const r=await fetch(u,{headers:{'Accept':'application/json'}});
-    if(!r.ok) return null;
-    const j=await r.json();
-    if(!j[0]) return null;
-    return {lat:parseFloat(j[0].lat), lng:parseFloat(j[0].lon), label:(j[0].display_name||'').split(',')[0]};
-  }catch(e){ return null; }
-}
-function driveCacheInvalidateAround(stops,i){
-  [[i-1,i],[i,i+1]].forEach(([a,b])=>{
-    if(stops[a]&&stops[b]){ const k=legKey(stops[a],stops[b]); delete driveCache[k]; delete driveCache[k+'::coords']; }
+function dropStop(stopId) {
+  STATE.pool = STATE.pool.filter(s => s._id !== stopId);
+  STATE.groups.forEach(g => {
+    delete g.overrides[stopId];
+    g.days.forEach(d => { d.stops = d.stops.filter(s => s._id !== stopId); });
   });
 }
 
-// ---------- OSRM route fetching (fills cache, redraws lines/times) ----------
-let fetchToken=0;
-async function scheduleFetchRoutes(){
-  const myToken=++fetchToken;
-  const status=document.getElementById('routeStatus');
-  const jobs=[];
-  for(const gk of ['groupA','groupB']){
-    const P=STATE.parties[gk], times=computeParty(P);
-    for(let i=1;i<P.stops.length;i++){
-      if(times[i].drive==null) continue;
-      const a=P.stops[i-1], b=P.stops[i], k=legKey(a,b);
-      if(driveCache[k]!=null && driveCache[k+'::coords']!=null) continue;
-      jobs.push({gk,i,a,b,k});
-    }
-  }
-  if(!jobs.length){ if(status) status.textContent='Routes up to date.'; return; }
-  let ok=0,fail=0;
-  for(const job of jobs){
-    if(myToken!==fetchToken) return; // superseded by a newer edit
-    try{
-      const r=await osrmRoute(job.a,job.b);
-      driveCache[job.k]=r.min; driveCache[job.k+'::coords']=r.coords; ok++;
-    }catch(e){
-      driveCache[job.k]=haversineMin(job.a,job.b); fail++;
-    }
-    if(status) status.textContent=`Road routes: ${ok+fail}/${jobs.length} loaded${fail?` (${fail} estimated)`:''}…`;
-  }
-  if(myToken!==fetchToken) return;
-  buildTables(); drawMap();
-  if(status) status.textContent = fail
-    ? `Routes loaded. ${fail} leg(s) used straight-line estimates (dashed).`
-    : `All road legs loaded with live drive times.`;
-}
-
-// ---------- export / import ----------
-function exportState(){
-  const blob=new Blob([JSON.stringify(STATE,null,1)],{type:'application/json'});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');
-  a.href=url; a.download='store-schedule.json'; a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
-function importState(file){
-  const rd=new FileReader();
-  rd.onload=()=>{
-    try{
-      const s=JSON.parse(rd.result);
-      if(!s||!s.parties) throw new Error('bad file');
-      if(!s.plan) s.plan='separate'; if(s.dirty===undefined) s.dirty=false;
-      if(!s.sharedHotelAddr) s.sharedHotelAddr=PRESETS.sharedHotelAddr;
-      STATE=s; save(); redraw(); updatePlanUI(); updateVisitUI();
-      const st=document.getElementById('saveState'); if(st){st.textContent='Imported';st.style.color='var(--home)';}
-    }catch(e){ alert('That file could not be read as a saved schedule.'); }
+/* ==========================================================================
+   SPLITTING WORK ACROSS GROUPS
+   ========================================================================== */
+function groupAnchorPoint(g) {
+  const stops = [];
+  g.days.forEach(d => d.stops.forEach(s => { if (s.kind === "store" && hasGeo(s)) stops.push(s); }));
+  if (stops.length) return {
+    lat: stops.reduce((a, s) => a + s.lat, 0) / stops.length,
+    lng: stops.reduce((a, s) => a + s.lng, 0) / stops.length
   };
-  rd.readAsText(file);
+  return hasGeo(g.start) ? g.start : null;
 }
 
-// ---------- plan switching ----------
-function switchPlan(planKey){
-  if(planKey===STATE.plan){ return; }
-  // Warn only if edits were made since the last switch/load.
-  if(STATE.dirty){
-    const ok=confirm('Switching plans will replace the current routes and hotels with the '
-      +(planKey==='shared'?'shared-hotel':'separate-hotels')
-      +' plan, discarding the changes you\u2019ve made since the last switch.\n\nExport first if you want to keep them. Continue?');
-    if(!ok){ // revert the dropdown selection
-      const sel=document.getElementById('planSelect'); if(sel) sel.value=STATE.plan;
+/* Deal the staged stores out to the groups without disturbing what's placed. */
+async function dealPool() {
+  if (!STATE.pool.length) { toast("Nothing staged to deal out."); return; }
+  await geocodeMissing();
+
+  const geo = STATE.pool.filter(hasGeo);
+  const noGeo = STATE.pool.filter(s => !hasGeo(s));
+  const gs = activeGroups();
+
+  if (gs.length === 1 || geo.length === 0) {
+    STATE.pool.forEach(s => gs[0].days[gs[0].days.length - 1].stops.push(s));
+  } else {
+    const clusters = balancedClusters(geo, gs.length);
+    const shells = gs.map(groupAnchorPoint);
+    const ordered = assignClustersToGroups(
+      clusters, gs.map((g, i) => ({ start: shells[i] || g.start })), geo);
+    ordered.forEach((idxs, gi) => {
+      const g = gs[gi];
+      idxs.forEach(i => g.days[g.days.length - 1].stops.push(geo[i]));
+    });
+    noGeo.forEach((s, i) => {
+      const g = gs[i % gs.length];
+      g.days[g.days.length - 1].stops.push(s);
+    });
+  }
+  STATE.pool = [];
+  toast(`Dealt into ${gs.length} group${gs.length === 1 ? "" : "s"}.`);
+  await afterChange({ replan: true, geo: false });
+}
+
+/* Pull everything back and re-cluster from scratch. */
+async function resplitAll() {
+  const all = [];
+  STATE.groups.forEach(g => g.days.forEach(d => {
+    d.stops.forEach(s => { if (s.kind === "store") all.push(s); });
+    d.stops = d.stops.filter(s => s.kind === "lunch");
+  }));
+  STATE.pool = STATE.pool.concat(all);
+  await dealPool();
+}
+
+/* ==========================================================================
+   BOOT
+   ========================================================================== */
+function applySetupInputs() {
+  $("#inVisit").value = STATE.visitMin;
+  $("#inMaxDay").value = STATE.maxDayHours;
+  $$("#segGroups button").forEach(b =>
+    b.setAttribute("aria-pressed", String(Number(b.dataset.n) === STATE.groupCount)));
+}
+
+function boot() {
+  STATE = normalizeState(lsGet(KEY_PLAN, null));
+  applySetupInputs();
+  initMap();
+  renderAll();
+  wireEvents();
+  loadFindMi().then(() => {
+    renderAll();
+    if (allPlacedStops().length || STATE.pool.length) afterChange({ geo: true });
+  });
+}
+
+/* ==========================================================================
+   EVENTS
+   ========================================================================== */
+function wireEvents() {
+
+  /* --- library --- */
+  $("#fDirector").addEventListener("change", () => { buildCoachOptions($("#fCoach").value); renderLibrary(); });
+  $("#fCoach").addEventListener("change", renderLibrary);
+  $("#fSearch").addEventListener("input", debounce(renderLibrary, 160));
+
+  $("#libList").addEventListener("change", e => {
+    const cb = e.target.closest("[data-toggle]"); if (!cb) return;
+    const id = cb.dataset.toggle;
+    if (cb.checked) { addStores([id]); toast(`Added ${storeLabel(STORES[id])}.`); }
+    else removeStoreEverywhere(id);
+    afterChange({ roads: true });
+  });
+
+  $("#btnAddShown").addEventListener("click", async () => {
+    const ids = filteredStores();
+    const have = placedStoreIds();
+    const fresh = ids.filter(id => !have.has(id));
+    if (!fresh.length) { toast("Every store shown is already in the plan."); return; }
+    if (fresh.length > 40) {
+      const ok = await confirmAction("Add these stores?",
+        `That's <b>${fresh.length}</b> stores. They'll be staged, then you can deal them into groups.`,
+        `Add ${fresh.length}`);
+      if (!ok) return;
+    }
+    addStores(fresh);
+    toast(`Staged ${fresh.length} store${fresh.length === 1 ? "" : "s"}.`);
+    afterChange({});
+  });
+
+  $("#btnClearSel").addEventListener("click", async () => {
+    if (!STATE.pool.length && !allPlacedStops().length) return;
+    const ok = await confirmAction("Clear every store?",
+      "This takes all stores out of the staging area and the groups. Your home bases, hotels and day setup stay.",
+      "Clear stores", true);
+    if (!ok) return;
+    STATE.pool = [];
+    STATE.groups.forEach(g => { g.overrides = {}; g.days.forEach(d => { d.stops = []; }); });
+    afterChange({});
+  });
+
+  $("#btnLib").addEventListener("click", () => document.body.classList.toggle("lib-open"));
+  document.addEventListener("click", e => {
+    if (!document.body.classList.contains("lib-open")) return;
+    if (e.target.closest("#side") || e.target.closest("#btnLib")) return;
+    document.body.classList.remove("lib-open");
+  });
+
+  /* --- setup bar --- */
+  $("#segGroups").addEventListener("click", async e => {
+    const b = e.target.closest("button[data-n]"); if (!b) return;
+    const n = Number(b.dataset.n);
+    if (n === STATE.groupCount) return;
+
+    if (n < STATE.groupCount) {
+      const losing = STATE.groups.slice(n, STATE.groupCount)
+        .reduce((a, g) => a + g.days.reduce((b2, d) => b2 + d.stops.length, 0), 0);
+      if (losing) {
+        const ok = await confirmAction("Drop to " + n + " group" + (n === 1 ? "" : "s") + "?",
+          `<b>${losing}</b> stop${losing === 1 ? "" : "s"} will move back to the staging area so you can deal them out again.`,
+          "Move them back");
+        if (!ok) return;
+        STATE.groups.slice(n, STATE.groupCount).forEach(g => g.days.forEach(d => {
+          d.stops.forEach(s => { if (s.kind === "store") STATE.pool.push(s); });
+          d.stops = [];
+        }));
+      }
+    }
+    STATE.groupCount = n;
+    applySetupInputs();
+    afterChange({});
+  });
+
+  $("#inVisit").addEventListener("change", e => {
+    STATE.visitMin = clamp(Number(e.target.value) || 45, 5, 240);
+    e.target.value = STATE.visitMin;
+    afterChange({ geo: false, roads: false });
+  });
+  $("#inMaxDay").addEventListener("change", e => {
+    STATE.maxDayHours = clamp(Number(e.target.value) || 10, 4, 18);
+    e.target.value = STATE.maxDayHours;
+    afterChange({ geo: false, roads: false });
+  });
+
+  $("#btnSplit").addEventListener("click", async () => {
+    const n = allPlacedStops().length + STATE.pool.length;
+    if (!n) { toast("Add some stores first."); return; }
+    const ok = await confirmAction("Re-split everything?",
+      `All <b>${n}</b> stops get re-clustered by location and dealt fresh across ${STATE.groupCount} group${STATE.groupCount === 1 ? "" : "s"}. Any order you set by hand is replaced.`,
+      "Re-split");
+    if (!ok) return;
+    await resplitAll();
+  });
+
+  $("#btnPlanAll").addEventListener("click", async () => {
+    if (!allPlacedStops().length) { toast("Nothing placed to re-plan."); return; }
+    toast("Re-planning routes…");
+    await afterChange({ replan: true });
+    toast("Routes re-planned.");
+  });
+
+  $("#btnReset").addEventListener("click", async () => {
+    const ok = await confirmAction("Start over?",
+      "This clears the whole plan — stores, groups, days, hotels and times. Store data from FindMi is untouched.",
+      "Start over", true);
+    if (!ok) return;
+    STATE = freshState();
+    applySetupInputs();
+    afterChange({});
+    toast("Cleared.");
+  });
+
+  /* --- pool --- */
+  $("#btnPoolSplit").addEventListener("click", dealPool);
+  $("#btnPoolClear").addEventListener("click", () => {
+    if (!STATE.pool.length) return;
+    STATE.pool = [];
+    afterChange({ roads: false });
+  });
+
+  /* --- group card: clicks --- */
+  $("#groups").addEventListener("click", async e => {
+    const t = e.target;
+
+    const addDay = t.closest("[data-add-day]");
+    if (addDay) {
+      const g = groupById(addDay.dataset.addDay);
+      const last = g.days[g.days.length - 1];
+      g.days.push(newDay(last ? last.startMin : 480));
+      await afterChange({ replan: true, geo: false });
       return;
     }
-  }
-  const keepView=STATE.view, keepSharedHotel=STATE.sharedHotelAddr, keepVisit=STATE.visitMin;
-  STATE=stateFromPreset(planKey);
-  STATE.view=keepView;
-  if(typeof keepVisit==='number') STATE.visitMin=keepVisit;
-  // carry a previously-set shared hotel address into the shared plan
-  if(planKey==='shared' && keepSharedHotel){
-    STATE.sharedHotelAddr=keepSharedHotel;
-    for(const g of ['groupA','groupB']){
-      const P=STATE.parties[g], hi=hotelIndex(P.stops);
-      if(hi>=0){ P.stops[hi].addr=keepSharedHotel; P.hotelAddr=keepSharedHotel; }
+    const delDay = t.closest("[data-del-day]");
+    if (delDay) {
+      const g = groupById(delDay.dataset.delDay);
+      if (g.days.length <= 1) return;
+      const gone = g.days.pop();
+      const keep = g.days[g.days.length - 1];
+      keep.stops = keep.stops.concat(gone.stops);
+      await afterChange({ replan: true, geo: false });
+      return;
     }
-  }
-  save(); redraw(); updatePlanUI(); updateVisitUI();
-}
-function updatePlanUI(){
-  const planSel=document.getElementById('planSelect'); if(planSel) planSel.value=STATE.plan;
-  const shBox=document.getElementById('sharedHotelWrap');
-  if(shBox) shBox.style.display = (STATE.plan==='shared') ? '' : 'none';
-  const shInput=document.getElementById('sharedHotelInput');
-  if(shInput) shInput.value = STATE.sharedHotelAddr || '';
-}
+    const plan = t.closest("[data-plan]");
+    if (plan) {
+      const g = groupById(plan.dataset.plan);
+      toast("Re-planning " + g.name + "…");
+      await planGroup(g);
+      renderAll(); refreshRoadsSoon();
+      return;
+    }
+    const unpin = t.closest("[data-unpin]");
+    if (unpin) {
+      groupById(unpin.dataset.unpin).overrides = {};
+      afterChange({ geo: false, roads: false });
+      return;
+    }
+    const emptyG = t.closest("[data-empty]");
+    if (emptyG) {
+      const g = groupById(emptyG.dataset.empty);
+      const n = g.days.reduce((a, d) => a + d.stops.filter(s => s.kind === "store").length, 0);
+      if (!n) return;
+      const ok = await confirmAction("Empty " + g.name + "?",
+        `Its <b>${n}</b> store${n === 1 ? "" : "s"} move back to the staging area.`, "Empty it");
+      if (!ok) return;
+      g.overrides = {};
+      g.days.forEach(d => {
+        d.stops.forEach(s => { if (s.kind === "store") STATE.pool.push(s); });
+        d.stops = [];
+      });
+      afterChange({ roads: false });
+      return;
+    }
+    const lunch = t.closest("[data-lunch]");
+    if (lunch) {
+      const found = dayById(lunch.dataset.lunch); if (!found) return;
+      const d = found.d;
+      if (d.stops.some(s => s.kind === "lunch")) { toast("This day already has a lunch break."); return; }
+      const at = Math.ceil(d.stops.length / 2);
+      d.stops.splice(at, 0, { _id: nid("s"), kind: "lunch", storeId: null, name: "Lunch break", addr: "", lat: null, lng: null });
+      afterChange({ geo: false, roads: false });
+      return;
+    }
+    const copy = t.closest("[data-copyday]");
+    if (copy) { copyDay(copy.dataset.copyday); return; }
 
-function updateVisitUI(){
-  const v=STATE.visitMin||45;
-  const b45=document.getElementById('durBtn45'), b30=document.getElementById('durBtn30');
-  if(b45) b45.classList.toggle('on', v===45);
-  if(b30) b30.classList.toggle('on', v===30);
-}
+    const rm = t.closest("[data-drop-stop]");
+    if (rm) { dropStop(rm.dataset.dropStop); afterChange({ geo: false }); return; }
 
-// ---------- boot ----------
-function boot(){
-  STATE = load() || freshState();
-  // wire toolbar
-  document.getElementById('viewSelect').addEventListener('change',e=>applyView(e.target.value));
-  document.getElementById('planSelect').addEventListener('change',e=>switchPlan(e.target.value));
-  document.querySelectorAll('button[data-visit]').forEach(b=>{
-    b.addEventListener('click',e=>{
-      STATE.visitMin=parseInt(e.target.dataset.visit,10);
-      markDirty(); save(); updateVisitUI(); redraw();
-    });
+    const up = t.closest("[data-unpin-stop]");
+    if (up) {
+      const id = up.dataset.unpinStop;
+      STATE.groups.forEach(g => delete g.overrides[id]);
+      afterChange({ geo: false, roads: false });
+      return;
+    }
   });
-  document.getElementById('sharedHotelInput').addEventListener('change',e=>{
-    const addr=e.target.value.trim();
-    STATE.sharedHotelAddr=addr;
-    for(const g of ['groupA','groupB']){
-      const P=STATE.parties[g], hi=hotelIndex(P.stops);
-      if(hi>=0){ P.stops[hi].addr=addr; P.stops[hi].name='Hotel'; P.hotelAddr=addr; }
+
+  /* --- group card: text & time fields --- */
+  $("#groups").addEventListener("change", async e => {
+    const t = e.target;
+
+    if (t.dataset.gname != null) {
+      const g = groupById(t.dataset.gname);
+      g.name = t.value.trim() || g.name;
+      afterChange({ geo: false, roads: false });
+      return;
     }
-    geocode(addr).then(loc=>{
-      if(!loc) return;
-      for(const g of ['groupA','groupB']){
-        const P=STATE.parties[g], hi=hotelIndex(P.stops);
-        if(hi>=0){ P.stops[hi].lat=loc.lat; P.stops[hi].lng=loc.lng; P.stops[hi].name=loc.label||'Hotel'; driveCacheInvalidateAround(P.stops,hi); }
+
+    if (t.dataset.anchor) {
+      const [gid, which] = t.dataset.anchor.split(":");
+      const g = groupById(gid); if (!g) return;
+      const addr = t.value.trim();
+      if (which === "end" && !addr) { g.end = null; afterChange({ geo: false }); return; }
+      const target = which === "start" ? g.start : (g.end = g.end || newAnchor());
+      target.addr = addr; target.name = ""; target.lat = null; target.lng = null;
+      if (which === "start") g.start = target;
+      renderGroups();
+      if (addr) {
+        const hit = await geocode(addr);
+        if (hit) { target.lat = hit.lat; target.lng = hit.lng; }
+        else toast("Couldn't find that address — try adding the city and state.", true);
       }
-      save(); redraw();
-    });
-    markDirty(); save(); redraw();
-  });
-  document.getElementById('btnExport').addEventListener('click',exportState);
-  document.getElementById('btnImport').addEventListener('click',()=>document.getElementById('importFile').click());
-  document.getElementById('importFile').addEventListener('change',e=>{ if(e.target.files[0]) importState(e.target.files[0]); e.target.value=''; });
-  document.getElementById('btnReset').addEventListener('click',()=>{
-    if(confirm('Reset everything to the original routes? This clears all your changes on this browser.')){
-      STATE=freshState(); save(); redraw(); updatePlanUI(); updateVisitUI();
+      afterChange({ geo: false });
+      return;
+    }
+
+    if (t.dataset.hotel) {
+      const found = dayById(t.dataset.hotel); if (!found) return;
+      const addr = t.value.trim();
+      if (!addr) { found.d.hotel = null; afterChange({ geo: false }); return; }
+      found.d.hotel = newAnchor({ addr });
+      renderGroups();
+      const hit = await geocode(addr);
+      if (hit) { found.d.hotel.lat = hit.lat; found.d.hotel.lng = hit.lng; }
+      else toast("Couldn't find that hotel — try adding the city and state.", true);
+      afterChange({ geo: false });
+      return;
+    }
+
+    if (t.dataset.daystart) {
+      const found = dayById(t.dataset.daystart); if (!found) return;
+      const m = parseTime(t.value);
+      if (m == null) { toast("Didn't understand that time. Try 8:00 AM.", true); }
+      else found.d.startMin = m;
+      afterChange({ geo: false, roads: false });
+      return;
+    }
+
+    if (t.dataset.pin) {
+      const id = t.dataset.pin;
+      const loc = findStop(id);
+      if (!loc || !loc.g) return;
+      const m = parseTime(t.value);
+      if (m == null) { toast("Didn't understand that time. Try 8:00 AM.", true); }
+      else loc.g.overrides[id] = m;
+      afterChange({ geo: false, roads: false });
+      return;
     }
   });
-  document.getElementById('viewSelect').value=STATE.view||'all';
-  updatePlanUI();
-  updateVisitUI();
-  redraw();
-  let rzTimer=null;
-  window.addEventListener('resize',()=>{ clearTimeout(rzTimer); rzTimer=setTimeout(realign,150); });
+
+  /* --- pool remove --- */
+  $("#poolList").addEventListener("click", e => {
+    const rm = e.target.closest("[data-drop-stop]");
+    if (rm) { dropStop(rm.dataset.dropStop); afterChange({ geo: false, roads: false }); }
+  });
+
+  /* --- map --- */
+  $("#btnMap").addEventListener("click", () => {
+    const w = $("#mapwrap");
+    const hid = w.classList.toggle("collapsed");
+    $("#btnMap").textContent = hid ? "Show map" : "Hide map";
+    if (!hid) setTimeout(() => { MAP.invalidateSize(); drawMap(); }, 60);
+  });
+
+  /* --- top rail --- */
+  $("#btnRefresh").addEventListener("click", async () => {
+    const ok = await loadFindMi();
+    if (ok) { toast("FindMi data refreshed."); renderAll(); }
+  });
+  $("#btnPrint").addEventListener("click", () => window.print());
+  $("#btnSave").addEventListener("click", savePlanFile);
+  $("#btnOpen").addEventListener("click", () => $("#fileIn").click());
+  $("#fileIn").addEventListener("change", openPlanFile);
+
+  $("#mask").addEventListener("click", e => { if (e.target.id === "mask") closeModal(); });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") { closeModal(); document.body.classList.remove("lib-open"); }
+  });
 }
-boot();
+
+/* ==========================================================================
+   DRAG AND DROP
+   ========================================================================== */
+let SORTABLES = [];
+function wireSortables() {
+  SORTABLES.forEach(s => { try { s.destroy(); } catch (e) {} });
+  SORTABLES = [];
+
+  const common = {
+    group: { name: "stops", pull: true, put: true },
+    draggable: "[data-stop]",
+    animation: 150,
+    fallbackOnBody: true,
+    swapThreshold: 0.7,
+    onStart: e => e.to.classList.add("drop-hot"),
+    onEnd: () => {
+      $$(".drop-hot").forEach(el => el.classList.remove("drop-hot"));
+      rebuildFromDOM();
+      renderAll();
+      refreshRoadsSoon();
+    }
+  };
+
+  $$(".spine[data-day]").forEach(el => {
+    SORTABLES.push(new Sortable(el, Object.assign({}, common, { handle: ".grab" })));
+  });
+  const pool = $("#poolList");
+  if (pool) SORTABLES.push(new Sortable(pool, Object.assign({}, common, { filter: ".x-btn" })));
+}
+
+/* Read the order straight back off the DOM — safest after a cross-list drop. */
+function rebuildFromDOM() {
+  const idx = new Map();
+  STATE.pool.forEach(s => idx.set(s._id, s));
+  STATE.groups.forEach(g => g.days.forEach(d => d.stops.forEach(s => idx.set(s._id, s))));
+
+  $$(".spine[data-day]").forEach(el => {
+    const found = dayById(el.dataset.day); if (!found) return;
+    found.d.stops = Array.from(el.querySelectorAll("[data-stop]"))
+      .map(n => idx.get(n.dataset.stop)).filter(Boolean);
+  });
+  const pool = $("#poolList");
+  STATE.pool = Array.from(pool.querySelectorAll("[data-stop]"))
+    .map(n => idx.get(n.dataset.stop)).filter(Boolean);
+}
+
+/* ==========================================================================
+   SAVE · OPEN · COPY
+   ========================================================================== */
+function savePlanFile() {
+  const blob = new Blob([JSON.stringify(STATE, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  const d = new Date();
+  const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  a.href = URL.createObjectURL(blob);
+  a.download = `dpm-roadtrip-${stamp}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast("Plan saved.");
+}
+
+function openPlanFile(e) {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      STATE = normalizeState(JSON.parse(fr.result));
+      applySetupInputs();
+      afterChange({});
+      toast("Plan loaded.");
+    } catch (err) {
+      toast("That file isn't a saved plan.", true);
+    }
+  };
+  fr.readAsText(f);
+  e.target.value = "";
+}
+
+function copyDay(dayId) {
+  const found = dayById(dayId); if (!found) return;
+  const { g, d } = found;
+  const di = g.days.indexOf(d);
+  const sched = computeGroup(g)[di];
+
+  const lines = [`${g.name} — Day ${di + 1}`, ""];
+  sched.rows.forEach(r => {
+    if (r.type === "anchor") {
+      const a = r.anchor || {};
+      const when = r.label === "Start" ? fmtTime(r.depart) : fmtTime(r.arrive);
+      lines.push(`${when}  ${r.label}: ${a.name || a.addr || "not set"}`);
+    } else {
+      lines.push(`${fmtTime(r.arrive)}–${fmtTime(r.depart)}  ${r.st.name}${r.st.addr ? " — " + r.st.addr : ""}`);
+    }
+  });
+  lines.push("", `Total ${fmtDur(sched.span)} · ${sched.stores} stops`);
+
+  const text = lines.join("\n");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(
+      () => toast("Day copied to the clipboard."),
+      () => showText("Day " + (di + 1), text));
+  } else showText("Day " + (di + 1), text);
+}
+
+function showText(title, text) {
+  openModal(title, `<textarea readonly>${esc(text)}</textarea>`,
+    [{ label: "Done", cls: "primary" }]);
+  setTimeout(() => { const t = $("#mBody textarea"); if (t) { t.focus(); t.select(); } }, 40);
+}
+
+/* ========================================================================== */
+document.addEventListener("DOMContentLoaded", boot);
+
 </script>
 </body>
 </html>
