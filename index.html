@@ -171,6 +171,9 @@ select.inp{appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xm
 .chip.g3{color:var(--g3);border-color:#b3ddcd;background:var(--g3-wash)}
 .chip.warn{color:var(--warn);border-color:#eccb9a;background:var(--warn-wash)}
 .chip.extra{color:var(--home);border-color:#cfc9f2;background:var(--home-wash)}
+.chip.bad{color:var(--bad);border-color:#eab8b4;background:var(--bad-wash)}
+.chip-btn{cursor:pointer;font-family:inherit}
+.chip-btn:hover{filter:brightness(.94)}
 .lib-empty{padding:26px 16px;text-align:center;color:var(--muted-2);font-size:12.5px;line-height:1.6}
 
 /* ==========================================================================
@@ -283,6 +286,7 @@ select.inp{appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xm
 .day-head-sp{flex:1 1 auto}
 .day-start{width:82px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 7px;font-size:12px;font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
 .day-warn{font-size:10.5px;color:var(--warn);background:var(--warn-wash);border:1px solid #eccb9a;border-radius:999px;padding:1px 8px;font-weight:600;white-space:nowrap}
+.day-warn.bad{color:var(--bad);background:var(--bad-wash);border-color:#eab8b4}
 .day-date{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font-size:11.5px;color:var(--muted);font-family:inherit;max-width:140px}
 .day-date-txt{font-size:11.5px;color:var(--muted);font-weight:600}
 
@@ -351,6 +355,8 @@ select.inp{appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xm
 }
 .gap-t.est{color:#a3aebd;font-style:italic}
 .gap-t.long{color:var(--warn);font-weight:600}
+.gap-t.bad{color:var(--bad);font-weight:600;font-style:normal}
+.gap-rule.bad{background:repeating-linear-gradient(90deg,#eab8b4 0 5px,transparent 5px 10px);height:2px}
 .gap-rule{flex:1 1 auto;height:1px;background:var(--line-soft);min-width:8px}
 
 /* sortable feedback */
@@ -395,6 +401,12 @@ select.inp{appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xm
 .modal-head h3{font-size:15px}
 .modal-body{padding:16px 18px;display:grid;gap:12px}
 .modal-foot{padding:12px 18px;border-top:1px solid var(--line-soft);display:flex;gap:8px;justify-content:flex-end;background:var(--card-2);border-radius:0 0 var(--r-lg) var(--r-lg)}
+.msg{margin:0;font-size:12.5px;line-height:1.55;color:var(--muted);background:var(--card-2);
+  border:1px solid var(--line);border-left:3px solid var(--line);border-radius:var(--r-sm);padding:9px 11px}
+.msg.bad{color:#7d2019;background:var(--bad-wash);border-color:#eab8b4;border-left-color:var(--bad)}
+.msg.warn{color:#7a4708;background:var(--warn-wash);border-color:#eccb9a;border-left-color:var(--warn)}
+.hint{font-size:11px;color:var(--muted-2);line-height:1.45}
+.hint b{color:var(--muted);font-weight:600}
 .modal textarea{width:100%;min-height:150px;border:1px solid var(--line);border-radius:var(--r-sm);padding:10px;font-family:"IBM Plex Mono",monospace;font-size:12px;resize:vertical}
 
 .toast{
@@ -874,7 +886,9 @@ function fixStop(st) {
     addr: st.addr || "",
     mins: Number.isFinite(st.mins) ? clamp(st.mins, 0, 480) : null,   // null = use the default
     lat: typeof st.lat === "number" ? st.lat : null,
-    lng: typeof st.lng === "number" ? st.lng : null
+    lng: typeof st.lng === "number" ? st.lng : null,
+    geo: ["exact", "approx"].includes(st.geo) ? st.geo
+       : (typeof st.lat === "number" ? "exact" : null)
   };
 }
 
@@ -975,8 +989,18 @@ function stopFromStore(id) {
   return {
     _id: nid("s"), kind: "store", storeId: id,
     name: storeLabel(r), addr: (r.address || "").trim(), mins: null,
-    lat: ll ? ll.lat : null, lng: ll ? ll.lng : null
+    lat: ll ? ll.lat : null, lng: ll ? ll.lng : null, geo: ll ? "exact" : null
   };
+}
+
+/* Accepts "33.94, -93.85" or "33.94 -93.85". */
+function parseLatLng(text) {
+  const m = String(text || "").match(/(-?\d{1,3}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)/);
+  if (!m) return null;
+  const lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+  if (!isFinite(lat) || !isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
 }
 
 /* A stop the user typed in — anything that isn't in FindMi. */
@@ -987,7 +1011,7 @@ function makeCustomStop(name, addr, mins) {
     _id: nid("s"), kind: "custom", storeId: null,
     name: n, addr: a,
     mins: Number.isFinite(mins) ? clamp(Math.round(mins), 0, 480) : null,
-    lat: null, lng: null
+    lat: null, lng: null, geo: null
   };
 }
 
@@ -996,14 +1020,86 @@ function makeCustomStop(name, addr, mins) {
    ========================================================================== */
 const geoKey = a => (a || "").trim().toLowerCase().replace(/\s+/g, " ");
 let geoQueue = Promise.resolve();
+const GEO_MISS = {};        // addresses that failed every variant this session
+
+/* A typed address often fails on one small thing — a missing comma, a missing
+   "St", a suite number. Rather than give up, fall back to progressively
+   looser versions and say how precise the answer was. */
+function addressVariants(addr) {
+  const out = [], seen = new Set();
+  const push = v => {
+    v = (v || "").replace(/\s+/g, " ").replace(/^[,\s]+|[,\s]+$/g, "").trim();
+    if (v && v.length > 2 && !seen.has(v.toLowerCase())) { seen.add(v.toLowerCase()); out.push(v); }
+  };
+  const raw = (addr || "").trim();
+  push(raw);
+  push(raw.replace(/\b(ste|suite|apt|apartment|unit|bldg|building|rm|room|#)\s*[\w-]+/ig, " "));
+
+  /* Find a trailing "ST 12345" and rebuild a town-level query from what precedes it. */
+  const tail = raw.match(/,?\s*\b([A-Za-z]{2})\b\.?\s*,?\s*(\d{5})(?:-\d{4})?\s*$/);
+  if (tail) {
+    const head = raw.slice(0, tail.index).replace(/,\s*$/, "").trim();
+    const seg = head.split(",").map(x => x.trim()).filter(Boolean);
+    if (seg.length > 1) push(`${seg[seg.length - 1]}, ${tail[1]} ${tail[2]}`);
+    const words = (seg[seg.length - 1] || head).split(/\s+/).filter(Boolean);
+    [2, 1, 3].forEach(n => {
+      if (words.length < n) return;
+      const city = words.slice(-n).join(" ").replace(/^[^A-Za-z]+/, "").trim();
+      if (/^[A-Za-z][A-Za-z .'-]*$/.test(city)) push(`${city}, ${tail[1]} ${tail[2]}`);
+    });
+    push(tail[2]);                                   // the postcode on its own
+  } else {
+    const seg = raw.split(",").map(x => x.trim()).filter(Boolean);
+    if (seg.length >= 2) push(seg.slice(-2).join(", "));
+    const zip = raw.match(/\b(\d{5})(?:-\d{4})?\b/);
+    if (zip) push(zip[1]);
+  }
+  return out;
+}
+
+/* Returns {lat, lng, precision, via} — precision is "exact" when the address
+   itself resolved, "approx" when only a looser version did. */
+let geoBusy = 0;
+function geoStatus(delta) {
+  geoBusy = Math.max(0, geoBusy + delta);
+  if (geoBusy > 0) setConn("busy", "Looking up an address…");
+  else setConn(dataReady ? "live" : "down",
+               dataReady ? `FindMi · ${Object.keys(STORES).length} stores` : "FindMi unreachable");
+}
+
+async function geocodeSmart(addr, force) {
+  const key = geoKey(addr);
+  if (!key) return null;
+  if (force) { delete GEO_CACHE[key]; delete GEO_MISS[key]; }
+  const cached = GEO_CACHE[key];
+  if (cached && cached.lat != null)
+    return { lat: cached.lat, lng: cached.lng, precision: cached.precision || "exact", via: cached.via || addr };
+  if (GEO_MISS[key]) return null;                    // don't re-ask on every edit
+
+  const variants = addressVariants(addr);
+  geoStatus(1);
+  try {
+    for (let i = 0; i < variants.length; i++) {
+      if (force && i > 0) delete GEO_CACHE[geoKey(variants[i])];
+      const hit = await geocode(variants[i]);
+      if (hit) {
+        const res = { lat: hit.lat, lng: hit.lng, precision: i <= 1 ? "exact" : "approx", via: variants[i] };
+        GEO_CACHE[key] = res; saveGeo();
+        return res;
+      }
+    }
+  } finally { geoStatus(-1); }
+  GEO_MISS[key] = true;
+  return null;
+}
 
 function geocode(addr) {
   const k = geoKey(addr);
   if (!k) return Promise.resolve(null);
-  if (GEO_CACHE[k]) return Promise.resolve(GEO_CACHE[k]);
+  if (GEO_CACHE[k] && GEO_CACHE[k].lat != null) return Promise.resolve(GEO_CACHE[k]);
 
   geoQueue = geoQueue.then(async () => {
-    if (GEO_CACHE[k]) return GEO_CACHE[k];
+    if (GEO_CACHE[k] && GEO_CACHE[k].lat != null) return GEO_CACHE[k];
     try {
       const url = `${NOMINATIM}?format=json&limit=1&countrycodes=us&q=${encodeURIComponent(addr)}`;
       const res = await fetch(url, { headers: { Accept: "application/json" } });
@@ -1024,14 +1120,14 @@ function geocode(addr) {
 /* Fill in coordinates for any staged/placed stop that arrived without them. */
 async function geocodeMissing() {
   const targets = [...STATE.pool, ...allPlacedStops().map(x => x.st)]
-    .filter(s => !hasGeo(s) && s.addr);
+    .filter(s => !hasGeo(s) && s.addr && !GEO_MISS[geoKey(s.addr)]);
   if (!targets.length) return 0;
 
   let done = 0;
   setConn("busy", `Finding ${targets.length} address${targets.length > 1 ? "es" : ""}…`);
   for (const st of targets) {
-    const hit = await geocode(st.addr);
-    if (hit) { st.lat = hit.lat; st.lng = hit.lng; done++; }
+    const hit = await geocodeSmart(st.addr);
+    if (hit) { st.lat = hit.lat; st.lng = hit.lng; st.geo = hit.precision; done++; }
   }
   setConn(dataReady ? "live" : "down",
           dataReady ? `FindMi · ${Object.keys(STORES).length} stores` : "FindMi unreachable");
@@ -1460,10 +1556,11 @@ function computeGroup(g) {
       depart: clock, arrive: clock, drive: null
     });
 
-    let miles = 0;
+    let miles = 0, unlocated = 0, staleFrom = false;
     day.stops.forEach((st, i) => {
       const isLunch = st.kind === "lunch";
       let drive = null, real = false, mi = null;
+      if (!isLunch && !hasGeo(st)) { unlocated++; }
       if (!isLunch && lastPt && hasGeo(st)) {
         drive = legMin(lastPt, st);
         real = legIsReal(lastPt, st);
@@ -1483,11 +1580,14 @@ function computeGroup(g) {
       rows.push({
         type: "stop", st, index: i, drive, driveReal: real, mi,
         arrive, depart, dur, pinned, conflict, earliest,
-        noGeo: !isLunch && !hasGeo(st)
+        noGeo: !isLunch && !hasGeo(st),
+        approx: !isLunch && st.geo === "approx",
+        staleFrom: staleFrom && drive != null      // measured from an earlier stop
       });
 
       clock = depart;
-      if (!isLunch && hasGeo(st)) lastPt = st;
+      if (!isLunch && hasGeo(st)) { lastPt = st; staleFrom = false; }
+      else if (!isLunch) staleFrom = true;
     });
 
     if (dest) {
@@ -1501,6 +1601,7 @@ function computeGroup(g) {
       rows.push({
         type: "anchor", role: "dest", kind: dest.kind, label: dest.label, anchor: dest.anchor,
         editDayId: dest.editDayId || null, unset: !!dest.unset, mi,
+        staleFrom: staleFrom && drive != null,
         arrive: clock + (drive || 0), drive, driveReal: real
       });
       clock = clock + (drive || 0);
@@ -1511,7 +1612,7 @@ function computeGroup(g) {
     const driveMin = rows.reduce((a, r) => a + (r.drive || 0), 0);
     const anyEst = rows.some(r => r.drive != null && !r.driveReal);
     return {
-      rows, stores, span, endAt: clock, miles, driveMin, anyEst,
+      rows, stores, span, endAt: clock, miles, driveMin, anyEst, unlocated,
       date: dayDate(g, di),
       over: span > STATE.maxDayHours * 60,
       missingHotel: !!(dest && dest.unset)
@@ -1678,6 +1779,8 @@ function renderPool() {
   host.innerHTML = STATE.pool.map(st => `
     <span class="pool-item${st.kind === "custom" ? " is-extra" : ""}" data-stop="${esc(st._id)}" title="${esc(st.addr)}">
       <span class="nm">${esc(st.name)}</span>
+      ${st.addr && st.lat == null
+        ? `<button class="chip bad chip-btn" data-fixgeo="${esc(st._id)}">Not located</button>` : ""}
       ${st.kind === "custom"
         ? `<button class="x-btn" data-edit-stop="${esc(st._id)}" aria-label="Edit ${esc(st.name)}">✎</button>` : ""}
       <button class="x-btn" data-drop-stop="${esc(st._id)}" aria-label="Remove ${esc(st.name)}">✕</button>
@@ -1765,12 +1868,14 @@ function anchorBar(g, which, label, a, inherited) {
 function dayBlock(g, gi, d, di, s) {
   const rows = [];
   s.rows.forEach((r, i) => {
-    if (r.drive != null || (i > 0 && r.type === "stop" && !r.noGeo && r.st.kind !== "lunch"))
+    if (r.drive != null || (i > 0 && r.type === "stop" && r.st.kind !== "lunch"))
       rows.push(gapRow(r));
     rows.push(r.type === "anchor" ? anchorRow(r, g, di) : stopRow(r, g));
   });
 
   const warn = [];
+  if (s.unlocated) warn.push(`<span class="day-warn bad">${s.unlocated} stop${
+    s.unlocated === 1 ? "" : "s"} not located — times are wrong</span>`);
   if (s.over) warn.push(`<span class="day-warn">${fmtDur(s.span)} day</span>`);
   if (s.missingHotel) warn.push(`<span class="day-warn">No hotel set</span>`);
 
@@ -1813,12 +1918,13 @@ function dayBlock(g, gi, d, di, s) {
 
 function gapRow(r) {
   if (r.drive == null) {
-    return `<div class="gap"><span class="gap-t est">drive time unknown</span><span class="gap-rule"></span></div>`;
+    return `<div class="gap"><span class="gap-t bad">↓ drive time unknown — no location</span>
+            <span class="gap-rule bad"></span></div>`;
   }
-  const cls = "gap-t" + (r.driveReal ? "" : " est") + (r.drive >= 90 ? " long" : "");
+  const cls = "gap-t" + (r.driveReal ? "" : " est") + (r.drive >= 90 ? " long" : "") + (r.staleFrom ? " bad" : "");
   const mi = r.mi ? ` · ${Math.round(r.mi)} mi` : "";
-  const tail = r.driveReal ? "" : " est.";
-  return `<div class="gap"><span class="${cls}">↓ ${fmtDur(r.drive)}${mi}${tail}</span><span class="gap-rule"></span></div>`;
+  const tail = r.staleFrom ? " — measured from the last located stop" : (r.driveReal ? "" : " est.");
+  return `<div class="gap"><span class="${cls}">↓ ${fmtDur(r.drive)}${mi}${tail}</span><span class="gap-rule${r.staleFrom ? " bad" : ""}"></span></div>`;
 }
 
 function anchorRow(r, g, di) {
@@ -1870,7 +1976,10 @@ function stopRow(r, g) {
       <span class="stop-top">
         <span class="stop-name">${esc(st.name)}</span>
         ${isExtra ? `<span class="chip extra">Added</span>` : ""}
-        ${r.noGeo ? `<span class="chip warn">No GPS</span>` : ""}
+        ${r.noGeo ? `<button class="chip bad chip-btn" data-fixgeo="${esc(st._id)}"
+              title="This stop has no location, so its drive times are missing. Click to fix.">Not located — fix</button>` : ""}
+        ${r.approx ? `<button class="chip warn chip-btn" data-fixgeo="${esc(st._id)}"
+              title="Only the town could be matched, not the street. Click to set it precisely.">Approximate</button>` : ""}
       </span>
       ${isLunch
         ? `<div class="stop-addr">30-minute pause · drag to move it</div>`
@@ -2026,6 +2135,7 @@ function printGroupHTML(g) {
   const miles  = sched.reduce((a, d) => a + d.miles, 0);
   const drive  = sched.reduce((a, d) => a + d.driveMin, 0);
   const anyEst = sched.some(d => d.anyEst);
+  const unlocated = sched.reduce((a, d) => a + d.unlocated, 0);
   const d0 = dayDate(g, 0), dN = dayDate(g, g.days.length - 1);
 
   const range = d0
@@ -2046,6 +2156,8 @@ function printGroupHTML(g) {
     </header>
     ${g.days.map((d, di) => printDayHTML(g, d, di, sched[di])).join("")}
     <footer class="sheet-foot">
+      ${unlocated ? `<b>Warning: ${unlocated} stop${unlocated === 1 ? "" : "s"} could not be located,
+         so the drive times and finish times on this sheet are understated.</b><br>` : ""}
       ${anyEst ? "Times marked ~ are estimated, not measured road times. " : ""}Allows ${STATE.trafficPct}% for traffic.
     </footer>
   </section>`;
@@ -2059,7 +2171,10 @@ function printDayHTML(g, day, di, s) {
   s.rows.forEach(r => {
     if (r.drive != null) {
       const mi = r.mi ? ` · ${Math.round(r.mi)} mi` : "";
-      rows.push(`<tr class="r-drive"><td></td><td colspan="2">drive ${r.driveReal ? "" : "~"}${fmtDur(r.drive)}${mi}</td></tr>`);
+      rows.push(`<tr class="r-drive"><td></td><td colspan="2">drive ${r.driveReal ? "" : "~"}${fmtDur(r.drive)}${mi}${
+        r.staleFrom ? " (from the last located stop)" : ""}</td></tr>`);
+    } else if (r.type === "stop" && r.noGeo) {
+      rows.push(`<tr class="r-drive"><td></td><td colspan="2">drive time unknown</td></tr>`);
     }
     if (r.type === "anchor") {
       const a = r.anchor || {};
@@ -2085,7 +2200,7 @@ function printDayHTML(g, day, di, s) {
     const contact = rec ? [rec.storeManager, rec.phone].filter(Boolean).join(" · ") : "";
     rows.push(`<tr>
       <td class="c-t">${fmtTime(r.arrive)}</td>
-      <td><b>${n}. ${esc(st.name)}</b>
+      <td><b>${n}. ${esc(st.name)}</b>${r.noGeo ? " (location unknown)" : ""}
           <div class="c-addr">${esc(st.addr || "No address on file")}</div>
           ${contact ? `<div class="c-note">${esc(contact)}</div>` : ""}</td>
       <td class="c-d">${r.dur}m</td></tr>`);
@@ -2145,8 +2260,23 @@ function openStopEditor(opts) {
   const o = opts || {};
   const st = o.stop || null;
   const editing = !!st;
+  const fromFindMi = !!(st && st.kind === "store");
+  const lost = !!(st && st.addr && st.lat == null);
+  const rough = !!(st && st.geo === "approx");
+
+  const notice = lost
+    ? `<p class="msg bad">This stop has no location, so the app can't measure the drive to it —
+         and every time after it in the day is wrong. Correct the address below, or paste
+         coordinates from Google Maps.</p>`
+    : rough
+    ? `<p class="msg warn">Only the town could be matched, not the street address, so drive
+         times here are approximate. Sharpen the address or paste exact coordinates.</p>`
+    : "";
 
   openModal(editing ? "Edit this stop" : "Add an address", `
+    ${notice}
+    ${fromFindMi ? `<p class="msg">This store comes from FindMi. Anything you change here
+        applies to this plan only — it won't alter FindMi.</p>` : ""}
     <div class="field">
       <label for="csName">Name</label>
       <input class="inp" id="csName" value="${esc(st ? st.name : "")}"
@@ -2155,55 +2285,96 @@ function openStopEditor(opts) {
     <div class="field">
       <label for="csAddr">Address</label>
       <input class="inp" id="csAddr" value="${esc(st ? st.addr : "")}"
-             placeholder="Street, city, state" autocomplete="off">
+             placeholder="123 Main St, City, ST 12345" autocomplete="off">
+      <span class="hint">Street, then a comma, then town and state — e.g.
+        <b>502 E Mine St, Nashville, AR 71852</b></span>
+    </div>
+    <div class="field">
+      <label for="csLL">Coordinates <span style="font-weight:400;text-transform:none;letter-spacing:0">(optional — overrides the address)</span></label>
+      <input class="inp mono" id="csLL" placeholder="33.9451, -93.8471"
+             value="${st && st.lat != null ? `${st.lat.toFixed(5)}, ${st.lng.toFixed(5)}` : ""}"
+             autocomplete="off">
+      <span class="hint">In Google Maps, right-click the spot and click the numbers to copy them.</span>
     </div>
     <div class="field">
       <label for="csMins">Minutes here</label>
       <input class="inp mono" id="csMins" type="number" min="0" max="480" step="5" style="width:110px"
              value="${st && st.mins != null ? st.mins : STATE.visitMin}">
-    </div>
-    <p style="margin:0;font-size:12px;color:var(--muted-2);line-height:1.55">
-      The address is looked up so it can be routed and mapped. Leave it blank and
-      the stop still appears on the schedule, just without drive times.
-    </p>`,
+    </div>`,
     [
       { label: "Cancel", cls: "ghost" },
-      { label: editing ? "Save" : "Add stop", cls: "primary", act: () => {
-          const name = $("#csName").value;
-          const addr = $("#csAddr").value;
-          const mins = Number($("#csMins").value);
-          commitStopEditor({ name, addr, mins }, o, st);
+      ...(editing && st.addr ? [{ label: "Look up again", cls: "", close: false, act: () => retryLookup(st) }] : []),
+      /* Stays open on purpose — a rejected entry shouldn't throw away typing. */
+      { label: editing ? "Save" : "Add stop", cls: "primary", close: false, act: () => {
+          commitStopEditor({
+            name: $("#csName").value, addr: $("#csAddr").value,
+            latlng: $("#csLL").value, mins: Number($("#csMins").value)
+          }, o, st);
         } }
     ]);
 
   setTimeout(() => {
-    const first = $("#csName"); if (first) first.focus();
+    const first = lost || rough ? $("#csAddr") : $("#csName");
+    if (first) { first.focus(); first.select(); }
     $$("#mBody input").forEach(el => el.addEventListener("keydown", e => {
       if (e.key === "Enter") { e.preventDefault(); $$("#mFoot button").pop().click(); }
     }));
   }, 40);
 }
 
+/* Force a fresh lookup, ignoring the "already failed" marker. */
+async function retryLookup(st) {
+  const addr = ($("#csAddr") ? $("#csAddr").value : st.addr).trim();
+  if (!addr) { toast("Type an address first.", true); return; }
+  toast("Looking it up…");
+  const hit = await geocodeSmart(addr, true);
+  if (!hit) { toast("Still no match. Try the town and state, or paste coordinates.", true); return; }
+  if ($("#csLL")) $("#csLL").value = `${hit.lat.toFixed(5)}, ${hit.lng.toFixed(5)}`;
+  toast(hit.precision === "approx"
+    ? `Matched "${hit.via}" — town-level only.`
+    : "Found it.");
+}
+
 async function commitStopEditor(vals, o, st) {
   const addr = (vals.addr || "").trim();
   const name = (vals.name || "").trim();
+  const wasLL = st && st.lat != null ? `${st.lat.toFixed(5)}, ${st.lng.toFixed(5)}` : "";
+  const llTyped = (vals.latlng || "").trim();
+  const llEdited = llTyped !== wasLL;
+  const pasted = llEdited ? parseLatLng(llTyped) : null;
+
   if (!addr && !name) { toast("Give the stop a name or an address.", true); return; }
+  if (llEdited && llTyped && !pasted) {
+    toast("Couldn't read those coordinates. Use 33.9451, -93.8471.", true); return;
+  }
+  closeModal();                                   // everything checked out
 
   const mins = Number.isFinite(vals.mins) ? clamp(Math.round(vals.mins), 0, 480) : null;
   const dflt = STATE.visitMin;
+
+  const place = async target => {
+    if (pasted) {                                   // typed coordinates always win
+      target.lat = pasted.lat; target.lng = pasted.lng; target.geo = "exact";
+      return;
+    }
+    if (!addr) { target.lat = null; target.lng = null; target.geo = null; return; }
+    const hit = await geocodeSmart(addr);
+    if (hit) {
+      target.lat = hit.lat; target.lng = hit.lng; target.geo = hit.precision;
+      if (hit.precision === "approx")
+        toast(`Only matched "${hit.via}" — drive times here are approximate.`);
+    } else {
+      target.lat = null; target.lng = null; target.geo = null;
+      toast("Couldn't find that address. The stop stays, but its drive times are missing.", true);
+    }
+  };
 
   if (st) {
     const moved = addr !== st.addr;
     st.name = name || addr.split(",")[0].trim() || st.name;
     st.addr = addr;
     st.mins = (mins == null || mins === dflt) ? null : mins;
-    if (moved) { st.lat = null; st.lng = null; }        // re-locate on the next pass
-    renderAll();
-    if (moved && addr) {
-      const hit = await geocode(addr);
-      if (hit) { st.lat = hit.lat; st.lng = hit.lng; }
-      else toast("Couldn't find that address — the stop stays, without drive times.", true);
-    }
+    if (moved || llEdited) { st.lat = null; st.lng = null; st.geo = null; renderAll(); await place(st); }
     await afterChange({ geo: false });
     toast("Stop updated.");
     return;
@@ -2214,12 +2385,8 @@ async function commitStopEditor(vals, o, st) {
   if (target) target.d.stops.push(fresh);
   else STATE.pool.push(fresh);
   renderAll();
+  await place(fresh);
 
-  if (addr) {
-    const hit = await geocode(addr);
-    if (hit) { fresh.lat = hit.lat; fresh.lng = hit.lng; }
-    else toast("Couldn't find that address — the stop stays, without drive times.", true);
-  }
   await afterChange({ geo: false });
   toast(target
     ? `Added ${fresh.name} to day ${target.g.days.indexOf(target.d) + 1}.`
@@ -2603,6 +2770,13 @@ function wireEvents() {
     const addStop = t.closest("[data-addstop]");
     if (addStop) { openStopEditor({ dayId: addStop.dataset.addstop }); return; }
 
+    const fixGeo = t.closest("[data-fixgeo]");
+    if (fixGeo) {
+      const loc = findStop(fixGeo.dataset.fixgeo);
+      if (loc) openStopEditor({ stop: loc.st });
+      return;
+    }
+
     const editStop = t.closest("[data-edit-stop]");
     if (editStop) {
       const loc = findStop(editStop.dataset.editStop);
@@ -2659,7 +2833,7 @@ function wireEvents() {
       if (which === "start") g.start = target;
       renderGroups();
       if (addr) {
-        const hit = await geocode(addr);
+        const hit = await geocodeSmart(addr);
         if (hit) { target.lat = hit.lat; target.lng = hit.lng; }
         else toast("Couldn't find that address — try adding the city and state.", true);
       }
@@ -2673,7 +2847,7 @@ function wireEvents() {
       if (!addr) { found.d.hotel = null; afterChange({ geo: false }); return; }
       found.d.hotel = newAnchor({ addr });
       renderGroups();
-      const hit = await geocode(addr);
+      const hit = await geocodeSmart(addr);
       if (hit) { found.d.hotel.lat = hit.lat; found.d.hotel.lng = hit.lng; }
       else toast("Couldn't find that hotel — try adding the city and state.", true);
       afterChange({ geo: false });
@@ -2722,6 +2896,12 @@ function wireEvents() {
 
   /* --- pool remove --- */
   $("#poolList").addEventListener("click", e => {
+    const fx = e.target.closest("[data-fixgeo]");
+    if (fx) {
+      const loc = findStop(fx.dataset.fixgeo);
+      if (loc) openStopEditor({ stop: loc.st });
+      return;
+    }
     const ed = e.target.closest("[data-edit-stop]");
     if (ed) {
       const loc = findStop(ed.dataset.editStop);
