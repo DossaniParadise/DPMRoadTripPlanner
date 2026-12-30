@@ -2026,11 +2026,13 @@ function googleMapsUrl(g, di) {
 /* ==========================================================================
    MAP
    ========================================================================== */
+// CARTO basemap key (Dossani Paradise, same one FindMi and FixMi use). Raster tiles need it in the URL as "key".
+const CARTO_BASEMAP_KEY = "cb1_46fc_1_bd905fb18154240ff5acecf7";
 let MAP = null, MAP_LAYER = null, ROUTE_LINES = [];
 
 function initMap() {
   MAP = L.map("map", { scrollWheelZoom: false, zoomControl: true }).setView([32.0, -97.0], 6);
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+  L.tileLayer("https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=" + CARTO_BASEMAP_KEY, {
     attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 19
   }).addTo(MAP);
   MAP_LAYER = L.layerGroup().addTo(MAP);
